@@ -1,49 +1,34 @@
-# Fiterview-Backend
+# 찹쌀떡 Backend
 
-This project was created using the [Ktor Project Generator](https://start.ktor.io).
+Ktor 기반 서버입니다. Kotlin CLI 프로젝트이며 `./kotlin test`, `./kotlin build`, `./kotlin run`을 사용합니다 (Windows는 `kotlin.bat`). API 계약은 [docs/api.md](docs/api.md)에 있습니다.
 
-Here are some useful links to get you started:
+- `auth`: Firebase ID 토큰 검증(Ktor JWT)
+- `domain`: 사용자·면접 세션 저장소, PDF 텍스트 추출, AI 연동 인터페이스
+- `data`: PostgreSQL/HikariCP 연결 풀, 마이그레이션 실행기, Exposed 저장소 구현. JDBC 트랜잭션은 IO dispatcher에서 실행합니다.
+- `transport`: REST 및 WebSocket 경로, 공통 오류 형식. `/health`는 프로세스 생존 확인이며 DB 상태를 나타내지 않습니다.
+- `Application.kt`: Ktor 플러그인과 Koin 구성, 리소스 생명주기
 
-* [Ktor Documentation](https://ktor.io/docs/home.html)
-* [Ktor GitHub page](https://github.com/ktorio/ktor)
-* [Ktor Slack chat](https://app.slack.com/client/T09229ZC6/C0A974TJ9). [Request an invite](https://surveys.jetbrains.com/s3/kotlin-slack-sign-up).
+## 설정 (환경 변수)
 
-## Features
+| 변수 | 설명 |
+|---|---|
+| `DATABASE_URL` | `jdbc:postgresql://localhost:5432/chapssalddeok` |
+| `DATABASE_USER`, `DATABASE_PASSWORD` | DB 계정 |
+| `DATABASE_MIGRATE` | `false`면 시작 시 마이그레이션을 건너뜀(기본 실행) |
+| `FIREBASE_PROJECT_ID` | Firebase 프로젝트 ID. 토큰 issuer/audience 검증에 사용 |
 
-Here's a list of features included in this project:
+`DATABASE_URL`이나 `FIREBASE_PROJECT_ID`가 없어도 서버와 `/health`는 뜨지만, `/api/v1` 하위는 503으로 닫힙니다. 비밀값은 소스에 저장하지 마세요.
 
-| Name                                                                                         | Description                                                                        |
-|----------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------|
-| [CORS](https://start.ktor.io/p/io.ktor/server-cors)                                          | Enables Cross-Origin Resource Sharing (CORS)                                       |
-| [AsyncAPI](https://start.ktor.io/p/com.asyncapi/server-asyncapi)                             | Generates and serves AsyncAPI documentation                                        |
-| [Swagger](https://start.ktor.io/p/io.ktor/server-swagger)                                    | Serves Swagger UI for your project                                                 |
-| [Authentication](https://start.ktor.io/p/io.ktor/server-auth)                                | Provides extension point for handling the Authorization header                     |
-| [Authentication JWT](https://start.ktor.io/p/io.ktor/server-auth-jwt)                        | Handles JSON Web Token (JWT) bearer authentication scheme                          |
-| [CSRF](https://start.ktor.io/p/io.ktor/server-csrf)                                          | Cross-site request forgery mitigation                                              |
-| [Firebase authentication](https://start.ktor.io/p/com.kborowy/server-firebase-auth-provider) | Authentication provider for Firebase Auth module                                   |
-| [Content Negotiation](https://start.ktor.io/p/io.ktor/server-content-negotiation)            | Provides automatic content conversion according to Content-Type and Accept headers |
-| [kotlinx.serialization](https://start.ktor.io/p/io.ktor/server-kotlinx-serialization)        | Handles JSON serialization using kotlinx.serialization library                     |
-| [Sessions](https://start.ktor.io/p/io.ktor/server-sessions)                                  | Adds support for persistent sessions through cookies or headers                    |
-| [Resources](https://start.ktor.io/p/io.ktor/server-resources)                                | Provides type-safe routing                                                         |
-| [Request Validation](https://start.ktor.io/p/io.ktor/server-request-validation)              | Adds validation for incoming requests                                              |
-| [Call Logging](https://start.ktor.io/p/io.ktor/server-call-logging)                          | Logs client requests                                                               |
-| [Koin](https://start.ktor.io/p/io.insert-koin/server-koin)                                   | Provides dependency injection                                                      |
-| [PostgreSQL](https://start.ktor.io/p/org.jetbrains/server-postgres)                          | Adds Postgres database support                                                     |
-| [WebSockets](https://start.ktor.io/p/io.ktor/server-websockets)                              | Adds WebSocket protocol support for bidirectional client connections               |
+## 데이터베이스와 마이그레이션
 
-## Building & Running
+원격 PostgreSQL은 다른 서비스(library)와 공유하므로 이름이 겹치지 않게 분리합니다.
 
-To build or run the project, use one of the following tasks:
+1. 관리자가 `ops/db/setup.sql`을 한 번 실행해 전용 롤 `chapssalddeok_app`과 전용 DB `chapssalddeok`을 만듭니다.
+2. 앱은 시작 시 `resources/db/migration/V*.sql`을 자동 적용합니다. 모든 객체는 `chapssalddeok` 스키마 안에만 생기며(public 미사용), 이력은 `chapssalddeok.schema_migrations`에 기록됩니다.
+3. 새 변경은 `V002__...sql`을 추가하고 `Migrations.files` 목록에 등록합니다. 적용된 파일은 수정하지 않습니다.
 
-| Task             | Description       |
-|------------------|-------------------|
-| `./kotlin test`  | Run the tests     |
-| `./kotlin build` | Build the project |
-| `./kotlin run`   | Run the server    |
+마이그레이션 실행기는 단일 인스턴스를 가정합니다. 테스트는 H2(PostgreSQL 모드)를 사용합니다.
 
-If the server starts successfully, you'll see the following output:
+## 현재 구현 범위
 
-```
-2024-12-04 14:32:45.584 [main] INFO  Application - Application started in 0.303 seconds.
-2024-12-04 14:32:45.682 [main] INFO  Application - Responding at http://0.0.0.0:8080
-```
+`GET /api/v1/me`, 면접 세션 생성·조회(소유자별 격리), 인증이 필요한 WebSocket 연결 확인(`ping`→`pong`). PDF 추출과 Groq 연동은 인터페이스만 있고 이후 단계(B1~)에서 구현합니다.
