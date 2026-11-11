@@ -49,28 +49,46 @@ nano /etc/chapssalddeok/chapssalddeok.env
 
 파일 형식은 `.env.example`과 같습니다. 이 서버는 다른 서비스(library)와 PostgreSQL·메모리를 나눠 쓰므로 `ops/db/setup.sql`로 전용 롤·DB를 먼저 만들어야 합니다.
 
-## systemd 서비스 초안
+## 서버 환경 (OCI VM)
 
-`/etc/systemd/system/chapssalddeok.service` (배포 단계에서 jar 경로와 실행 방식을 확정합니다):
+- 1GB RAM에 PostgreSQL과 다른 서비스(library 등)가 같이 있습니다. Java는 17(JRE만)이고 JDK·Gradle이 없어서 **빌드는 항상 개발 PC에서** 합니다(`module.yaml`의 `jvm.release: 17`).
+- 80/443은 nginx가 쓰고, 이미 다른 사이트 설정이 있습니다. 8100, 8200은 다른 용도로 쓴 적이 있어서 찹쌀떡은 **127.0.0.1:8300**에 묶습니다.
+- 서버 환경 파일에는 로컬 `.env`와 달리 DB를 VM 안 주소로 적습니다: `DATABASE_URL=jdbc:postgresql://localhost:5432/chapssalddeok`, `APP_HOST=127.0.0.1`, `APP_PORT=8300`.
+- DB 풀은 4개입니다. PostgreSQL `max_connections`는 40이고 library가 최대 16개를 쓰므로 5 이하로 유지합니다.
+- PostgreSQL 설정 변경이나 재시작, 다른 사이트의 nginx 파일 수정은 하지 않습니다.
 
-```ini
-[Unit]
-Description=Chapssalddeok backend
-After=network.target postgresql.service
+## 첫 배포 순서
 
-[Service]
-User=ubuntu
-WorkingDirectory=/opt/chapssalddeok
-EnvironmentFile=/etc/chapssalddeok/chapssalddeok.env
-ExecStart=/usr/bin/java -Xms64m -Xmx256m -XX:+UseSerialGC -Xss512k -XX:MaxMetaspaceSize=96m -jar /opt/chapssalddeok/app.jar
-Restart=on-failure
-NoNewPrivileges=true
+모두 서버에서 한 번만 합니다. 이후 배포는 `ops/deploy.sh` 하나로 됩니다.
 
-[Install]
-WantedBy=multi-user.target
-```
+1. 디렉터리와 환경 파일(위 「원격 서버에 설정 파일 만들기」). 앱 디렉터리도 만듭니다.
+   ```bash
+   sudo install -d -o ubuntu -g ubuntu /opt/chapssalddeok
+   ```
+2. DB 준비: `ops/db/setup.sql`(관리자 롤로 한 번). 이미 적용했다면 건너뜁니다.
+3. systemd 등록. 개발 PC에서 파일을 올린 뒤 서버에서 실행합니다.
+   ```bash
+   scp -i <키 파일> ops/systemd/chapssalddeok.service ubuntu@<서버 주소>:/tmp/
+   ```
+   ```bash
+   sudo install -m 644 /tmp/chapssalddeok.service /etc/systemd/system/chapssalddeok.service && sudo systemctl daemon-reload && sudo systemctl enable chapssalddeok
+   ```
+4. 첫 jar 업로드와 시작: 개발 PC에서 `ops/deploy.sh`를 실행합니다.
+   ```bash
+   DEPLOY_HOST=ubuntu@<서버 주소> DEPLOY_KEY=<키 파일> ./ops/deploy.sh
+   ```
+5. nginx: 사용할 서브도메인을 Cloudflare DNS에 추가하고, `ops/nginx/chapssalddeok.conf`의 `server_name`과 인증서 경로를 바꿔 새 사이트로 등록합니다. 기존 사이트 파일은 건드리지 않습니다. 적용 전에 반드시 검사하고 **reload**(무중단)만 씁니다.
+   ```bash
+   sudo install -m 644 /tmp/chapssalddeok.conf /etc/nginx/sites-available/chapssalddeok && sudo ln -s /etc/nginx/sites-available/chapssalddeok /etc/nginx/sites-enabled/chapssalddeok
+   ```
+   ```bash
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+6. 확인: 서버에서 `curl http://127.0.0.1:8300/health`, 밖에서 `https://<서브도메인>/health`.
 
-`systemd`의 `EnvironmentFile`은 `KEY=value` 형식이라 `.env.example`과 호환됩니다(값에 따옴표를 쓰지 마세요).
+문제가 생기면 `journalctl -u chapssalddeok -n 100`을 봅니다. 이전 jar는 `/opt/chapssalddeok/app.jar.prev`에 남아 있어서 되돌릴 수 있습니다.
+
+`systemd`의 `EnvironmentFile`은 `KEY=value` 형식이라 `.env.example`과 호환됩니다(값에 따옴표를 쓰지 마세요). 서비스는 `MemoryMax=400M`으로 제한되어 있어, 메모리를 넘기면 이 서비스만 재시작됩니다.
 
 ## 데모 당일 설정
 
