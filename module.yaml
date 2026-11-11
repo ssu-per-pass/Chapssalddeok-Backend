@@ -29,6 +29,9 @@ test-dependencies:
   - $libs.h2database.h2
 
 settings:
+  jvm:
+    # 서버 VM의 Java가 17~21이어도 돌도록 낮춰서 빌드한다(기본값은 빌드 JDK 버전).
+    release: 17
   ktor: enabled
   kotlin:
     serialization: enabled
