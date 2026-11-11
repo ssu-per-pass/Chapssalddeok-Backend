@@ -18,7 +18,10 @@
 | 422 | `no_text` / `too_many_pages` | 텍스트 없음(스캔본 등) / 20쪽 초과 |
 | 404 | `not_found` | 없거나 내 소유가 아님 |
 | 503 | `database_unconfigured` / `auth_unconfigured` / `ai_unconfigured` | 서버 미구성(안전하게 닫힘) |
-| 503 | `ai_unavailable` | 무료 한도 소진·공급자 장애로 질문을 만들 수 없음 |
+| 503 | `ai_unavailable` | 무료 한도 소진·공급자 장애로 질문을 만들 수 없음 / 리포트 내용 평가를 할 수 없음(나중에 재시도하거나 `partial=true`) |
+| 409 | `not_finished` | 끝나지 않은 면접의 리포트를 요청함 |
+| 422 | `no_answers` | 답변이 하나도 없어 리포트를 만들 수 없음 |
+| 404 | `report_not_found` | 아직 리포트가 만들어지지 않음 |
 | 500 | `internal_error` | 예기치 못한 오류 |
 
 ## REST
@@ -33,8 +36,9 @@
 | ✅ | `GET /api/v1/resumes` | 내 이력서 목록(최신순) |
 | ✅ | `GET /api/v1/resumes/{id}` | `{ id, fileName, textLength, createdAt, text }` |
 | ✅ | `DELETE /api/v1/resumes/{id}` | `204`. 추출된 텍스트가 함께 삭제됨 |
-| 🔜 B3 | `GET /api/v1/interviews/{id}/report` | 판정·지표·질문별 피드백 |
-| 🔜 B3 | `GET /api/v1/reports` | 회차별 요약 목록(기록 그래프용) |
+| ✅ | `POST /api/v1/interviews/{id}/report` | 끝난 면접의 리포트 생성. 새로 만들면 `201`, 이미 있으면 `200`으로 같은 리포트. `?partial=true`는 AI 내용 평가 없이 말하기·태도 점수만으로 생성 |
+| ✅ | `GET /api/v1/interviews/{id}/report` | 만들어 둔 리포트 조회(없으면 `404 report_not_found`) |
+| ✅ | `GET /api/v1/interviews` | 내 면접 이력(최신순, `?limit=` 기본 30·최대 100). 리포트가 있으면 판정·점수·지표를 함께 줌(기록 그래프용) |
 | 🔜 B4 | `POST/GET/DELETE /api/v1/phone-schedules` | 전화 면접 예약 |
 
 ### 이력서 업로드 규칙
@@ -63,7 +67,7 @@
 | `answer.start` | `questionId` | 현재 질문에 대한 답변 녹음 시작 |
 | (바이너리) | — | **16kHz·모노·16bit PCM** 원시 데이터를 약 20~40KB씩 보냄(WAV 헤더는 서버가 붙임) |
 | `answer.end` | `questionId, durationMs?` | 답변 종료 → 서버가 STT를 수행 |
-| `metrics` | `questionId, posture?, gazeFrontRatio?` | 기기에서 계산한 지표. 영상은 보내지 않음. 현재는 수신만 하고 리포트(B3)에서 사용 |
+| `metrics` | `questionId, posture?, gazeFrontRatio?` | 기기에서 계산한 지표. 영상은 보내지 않음. 두 값 모두 0.0~1.0 비율(자세가 바른 시간 비율, 정면 응시 비율)이고, 질문별로 저장해 리포트에서 평균을 냄. 다른 세션의 `questionId`는 무시 |
 | `finish` | — | 면접 조기 종료 |
 
 소켓 `error` 코드:
@@ -80,6 +84,37 @@
 | `bad_event` | 알 수 없는 메시지 |
 
 연결이 5분간 조용하면 서버가 닫습니다. 꼬리질문은 질문당 최대 2단계, 면접당 최대 4개입니다.
+
+## 리포트
+
+면접이 `finished`가 되면 앱이 `POST /api/v1/interviews/{id}/report`를 호출합니다. 내용 평가에 LLM을 쓰므로 몇 초 걸릴 수 있습니다.
+
+```json
+{
+  "id": "…", "sessionId": "…",
+  "verdict": "PASS", "verdictLabel": "찹쌀떡", "overallScore": 77,
+  "summary": "총평", "strengths": ["…"], "improvements": ["…"],
+  "contentEvaluated": true,
+  "metrics": { "speech_rate_spm": { "value": 312.4, "unit": "spm" } },
+  "createdAt": "…"
+}
+```
+
+- `verdict`: `PASS`(찹쌀떡) 또는 `FAIL`(미역국). 종합 점수 60점 이상이면 `PASS`.
+- 종합 점수 = 내용 60% + 말하기 25% + 태도 15%. 기기 지표가 없거나 내용 평가가 없으면 있는 항목의 비율로 다시 계산합니다.
+- `contentEvaluated: false`는 `partial=true`로 만든 리포트라는 뜻입니다.
+
+| 지표 | 단위 | 설명 |
+|---|---|---|
+| `speech_rate_spm` | spm | 분당 음절 수. 250~400이 무난(발화 5초 미만이면 없음) |
+| `filler_count` / `filler_per_min` | 회 / 회·분 | 어, 음, 그러니까 같은 간투사 |
+| `repetition_count` | 회 | 바로 이어진 같은 어절·어절 묶음 |
+| `informal_count` | 회 | 반말 종결과 구어체 표현(진짜, 완전 등) |
+| `posture_ratio` / `gaze_front_ratio` | 비율 | 기기에서 보낸 값의 평균. 보고가 없으면 없음 |
+| `score_speech` / `score_nonverbal` / `score_content` | 점수 | 항목별 0~100점 |
+| `ncs_communication` `ncs_problem_solving` `ncs_self_development` `ncs_interpersonal` `ncs_work_ethic` | 점수 | NCS 직업기초능력 5개 항목 |
+
+없는 지표는 `metrics`에 키가 아예 없습니다. 이력 API(`GET /interviews`)의 `metrics`는 같은 키의 값만 담습니다.
 
 ## 데이터베이스 격리
 
