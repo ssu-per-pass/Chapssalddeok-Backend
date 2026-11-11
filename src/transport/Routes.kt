@@ -19,6 +19,8 @@ import moe.misakachan.chapssalddeok.domain.interview.InterviewSessionLimiter
 import moe.misakachan.chapssalddeok.domain.interview.InterviewQuestionStore
 import moe.misakachan.chapssalddeok.domain.interview.InterviewSessionStore
 import moe.misakachan.chapssalddeok.domain.interview.QuestionGenerator
+import moe.misakachan.chapssalddeok.domain.report.ClientMetricsStore
+import moe.misakachan.chapssalddeok.domain.report.ReportService
 import moe.misakachan.chapssalddeok.domain.resume.ResumeStore
 import moe.misakachan.chapssalddeok.domain.user.User
 import moe.misakachan.chapssalddeok.domain.user.UserStore
@@ -36,6 +38,8 @@ class ApiServices(
     val resumes: ResumeStore,
     val pdf: PdfTextExtractor,
     val questions: InterviewQuestionStore,
+    val clientMetrics: ClientMetricsStore,
+    val reports: ReportService,
     /** AI 키가 없으면 null. 이 경우 이력서 기반 면접 생성은 503으로 닫힌다. */
     val generator: QuestionGenerator?,
     /** STT·꼬리질문용. AI 키가 없으면 null이고 면접 소켓은 열리지 않는다. */
@@ -77,6 +81,7 @@ private fun Route.apiRoutes(services: ApiServices) {
         resumeRoutes(services)
         route("/interviews") {
             post { createInterview(services) }
+            reportRoutes(services)
             get("/{id}") {
                 val user = call.currentUser(services.users)
                 val session = services.sessions.find(user.id, call.parameters["id"].orEmpty())

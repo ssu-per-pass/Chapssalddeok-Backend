@@ -33,6 +33,10 @@ import moe.misakachan.chapssalddeok.domain.interview.InterviewSessionLimiter
 import moe.misakachan.chapssalddeok.domain.interview.QuestionGenerator
 import moe.misakachan.chapssalddeok.transport.InterviewSocketConfig
 import moe.misakachan.chapssalddeok.data.migration.Migrator
+import moe.misakachan.chapssalddeok.data.report.ExposedClientMetricsStore
+import moe.misakachan.chapssalddeok.data.report.ExposedReportStore
+import moe.misakachan.chapssalddeok.domain.report.AnswerEvaluator
+import moe.misakachan.chapssalddeok.domain.report.ReportService
 import moe.misakachan.chapssalddeok.data.resume.ExposedResumeStore
 import moe.misakachan.chapssalddeok.data.resume.PdfBoxTextExtractor
 import moe.misakachan.chapssalddeok.data.user.ExposedUserStore
@@ -93,12 +97,17 @@ internal fun testServices(
     router: AiRouter? = null,
     socketConfig: InterviewSocketConfig = InterviewSocketConfig(),
     sessionLimiter: InterviewSessionLimiter = InterviewSessionLimiter(),
-) = ApiServices(
-    ExposedUserStore(database), ExposedInterviewSessionStore(database), ExposedResumeStore(database), PdfBoxTextExtractor(),
-    ExposedInterviewQuestionStore(database), generator, router,
-    maxUploadBytes = maxUploadBytes, maxResumesPerUser = maxResumes,
-    sessionLimiter = sessionLimiter, socketConfig = socketConfig,
-)
+): ApiServices {
+    val questions = ExposedInterviewQuestionStore(database)
+    val clientMetrics = ExposedClientMetricsStore(database)
+    return ApiServices(
+        ExposedUserStore(database), ExposedInterviewSessionStore(database), ExposedResumeStore(database), PdfBoxTextExtractor(),
+        questions, clientMetrics, ReportService(questions, clientMetrics, ExposedReportStore(database), router?.let { AnswerEvaluator(it) }),
+        generator, router,
+        maxUploadBytes = maxUploadBytes, maxResumesPerUser = maxResumes,
+        sessionLimiter = sessionLimiter, socketConfig = socketConfig,
+    )
+}
 
 private fun Application.testModule(ds: DataSource) {
     val database = Database.connect(ds)

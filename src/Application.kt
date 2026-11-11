@@ -22,6 +22,10 @@ import moe.misakachan.chapssalddeok.data.ai.ExposedUsageLedger
 import moe.misakachan.chapssalddeok.data.ai.aiHttpClient
 import moe.misakachan.chapssalddeok.data.ai.buildAi
 import moe.misakachan.chapssalddeok.data.interview.ExposedInterviewQuestionStore
+import moe.misakachan.chapssalddeok.data.report.ExposedClientMetricsStore
+import moe.misakachan.chapssalddeok.data.report.ExposedReportStore
+import moe.misakachan.chapssalddeok.domain.report.AnswerEvaluator
+import moe.misakachan.chapssalddeok.domain.report.ReportService
 import moe.misakachan.chapssalddeok.data.interview.ExposedQuestionBankStore
 import moe.misakachan.chapssalddeok.data.interview.ExposedInterviewSessionStore
 import moe.misakachan.chapssalddeok.data.resume.ExposedResumeStore
@@ -77,10 +81,16 @@ fun Application.module() {
         install(Authentication) { firebase(firebaseProjectId, googleJwkProvider()) }
     }
     configureRoutes(
-        services = if (database != null) ApiServices(
-            get<ExposedUserStore>(), get<ExposedInterviewSessionStore>(), get<ExposedResumeStore>(), pdfExtractor,
-            get<ExposedInterviewQuestionStore>(), generator = ai?.generator, router = ai?.router,
-        ) else null,
+        services = if (database != null) {
+            val questions = get<ExposedInterviewQuestionStore>()
+            val clientMetrics = ExposedClientMetricsStore(database.database)
+            ApiServices(
+                get<ExposedUserStore>(), get<ExposedInterviewSessionStore>(), get<ExposedResumeStore>(), pdfExtractor,
+                questions, clientMetrics,
+                ReportService(questions, clientMetrics, ExposedReportStore(database.database), ai?.router?.let { AnswerEvaluator(it) }),
+                generator = ai?.generator, router = ai?.router,
+            )
+        } else null,
         authName = if (firebaseProjectId != null) FIREBASE_AUTH else null,
     )
 }

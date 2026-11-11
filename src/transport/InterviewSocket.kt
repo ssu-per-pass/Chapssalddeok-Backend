@@ -50,7 +50,7 @@ sealed interface ClientEvent {
     @Serializable @SerialName("answer.end")
     data class AnswerEnd(val questionId: String, val durationMs: Int? = null) : ClientEvent
 
-    /** 기기에서 계산한 지표. B2에서는 받기만 하고 B3에서 리포트에 합친다. */
+    /** 기기에서 계산한 지표(0.0~1.0 비율). 질문별로 저장되어 리포트에서 평균을 낸다. */
     @Serializable @SerialName("metrics")
     data class Metrics(val questionId: String, val posture: Double? = null, val gazeFrontRatio: Double? = null) : ClientEvent
 
@@ -222,7 +222,12 @@ private suspend fun DefaultWebSocketServerSession.runInterview(services: ApiServ
                         if (next == null) return finish()
                         send(questionEvent(next, all))
                     }
-                    is ClientEvent.Metrics -> Unit
+                    is ClientEvent.Metrics -> {
+                        // 이 세션의 질문에 대한 값만 저장한다.
+                        if (all.any { it.id == event.questionId }) {
+                            services.clientMetrics.save(event.questionId, event.posture, event.gazeFrontRatio)
+                        }
+                    }
                     ClientEvent.Finish -> return finish()
                 }
             }
