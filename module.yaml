@@ -17,6 +17,8 @@ dependencies:
   - $libs.exposed.core
   - $libs.exposed.jdbc
   - $libs.hikaricp
+  - $libs.pdfbox
+  - $libs.exposed.javaTime
 
 test-dependencies:
   - $ktor.server.testHost
