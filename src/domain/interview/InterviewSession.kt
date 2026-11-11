@@ -30,4 +30,7 @@ interface InterviewSessionStore {
     suspend fun find(userId: String, id: String): InterviewSession?
 
     suspend fun updateStatus(id: String, status: String)
+
+    /** 만들다 만 세션을 치울 때 쓴다. 질문·답변은 함께 삭제된다. */
+    suspend fun delete(userId: String, id: String): Boolean
 }
