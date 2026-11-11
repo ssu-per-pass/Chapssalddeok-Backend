@@ -19,6 +19,7 @@ import moe.misakachan.chapssalddeok.domain.interview.InterviewSessionLimiter
 import moe.misakachan.chapssalddeok.domain.interview.InterviewQuestionStore
 import moe.misakachan.chapssalddeok.domain.interview.InterviewSessionStore
 import moe.misakachan.chapssalddeok.domain.interview.QuestionGenerator
+import moe.misakachan.chapssalddeok.domain.phone.PhoneScheduleStore
 import moe.misakachan.chapssalddeok.domain.report.ClientMetricsStore
 import moe.misakachan.chapssalddeok.domain.report.ReportService
 import moe.misakachan.chapssalddeok.domain.resume.ResumeStore
@@ -40,12 +41,14 @@ class ApiServices(
     val questions: InterviewQuestionStore,
     val clientMetrics: ClientMetricsStore,
     val reports: ReportService,
+    val phoneSchedules: PhoneScheduleStore,
     /** AI 키가 없으면 null. 이 경우 이력서 기반 면접 생성은 503으로 닫힌다. */
     val generator: QuestionGenerator?,
     /** STT·꼬리질문용. AI 키가 없으면 null이고 면접 소켓은 열리지 않는다. */
     val router: AiRouter? = null,
     val maxUploadBytes: Long = 5L * 1024 * 1024,
     val maxResumesPerUser: Int = 5,
+    val clock: java.time.Clock = java.time.Clock.systemUTC(),
     val sessionLimiter: InterviewSessionLimiter = InterviewSessionLimiter(),
     /** 면접 id → 지금 붙어 있는 소켓. 재접속 시 이전 연결을 닫는 데 쓴다. */
     val activeSockets: java.util.concurrent.ConcurrentHashMap<String, io.ktor.server.websocket.DefaultWebSocketServerSession> =
@@ -82,6 +85,7 @@ private fun Route.apiRoutes(services: ApiServices) {
     route("/api/v1") {
         get("/me") { call.respond(call.currentUser(services.users)) }
         resumeRoutes(services)
+        route("/phone-schedules") { phoneScheduleRoutes(services) }
         route("/interviews") {
             post { createInterview(services) }
             reportRoutes(services)

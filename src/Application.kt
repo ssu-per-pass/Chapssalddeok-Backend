@@ -22,6 +22,7 @@ import moe.misakachan.chapssalddeok.data.ai.ExposedUsageLedger
 import moe.misakachan.chapssalddeok.data.ai.aiHttpClient
 import moe.misakachan.chapssalddeok.data.ai.buildAi
 import moe.misakachan.chapssalddeok.data.interview.ExposedInterviewQuestionStore
+import moe.misakachan.chapssalddeok.data.phone.ExposedPhoneScheduleStore
 import moe.misakachan.chapssalddeok.data.report.ExposedClientMetricsStore
 import moe.misakachan.chapssalddeok.data.report.ExposedReportStore
 import moe.misakachan.chapssalddeok.domain.report.AnswerEvaluator
@@ -88,6 +89,7 @@ fun Application.module() {
                 get<ExposedUserStore>(), get<ExposedInterviewSessionStore>(), get<ExposedResumeStore>(), pdfExtractor,
                 questions, clientMetrics,
                 ReportService(questions, clientMetrics, ExposedReportStore(database.database), ai?.router?.let { AnswerEvaluator(it) }),
+                ExposedPhoneScheduleStore(database.database),
                 generator = ai?.generator, router = ai?.router,
             )
         } else null,

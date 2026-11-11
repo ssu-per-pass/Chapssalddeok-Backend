@@ -33,6 +33,7 @@ import moe.misakachan.chapssalddeok.domain.interview.InterviewSessionLimiter
 import moe.misakachan.chapssalddeok.domain.interview.QuestionGenerator
 import moe.misakachan.chapssalddeok.transport.InterviewSocketConfig
 import moe.misakachan.chapssalddeok.data.migration.Migrator
+import moe.misakachan.chapssalddeok.data.phone.ExposedPhoneScheduleStore
 import moe.misakachan.chapssalddeok.data.report.ExposedClientMetricsStore
 import moe.misakachan.chapssalddeok.data.report.ExposedReportStore
 import moe.misakachan.chapssalddeok.domain.report.AnswerEvaluator
@@ -97,14 +98,16 @@ internal fun testServices(
     router: AiRouter? = null,
     socketConfig: InterviewSocketConfig = InterviewSocketConfig(),
     sessionLimiter: InterviewSessionLimiter = InterviewSessionLimiter(),
+    clock: java.time.Clock = java.time.Clock.systemUTC(),
 ): ApiServices {
     val questions = ExposedInterviewQuestionStore(database)
     val clientMetrics = ExposedClientMetricsStore(database)
     return ApiServices(
         ExposedUserStore(database), ExposedInterviewSessionStore(database), ExposedResumeStore(database), PdfBoxTextExtractor(),
         questions, clientMetrics, ReportService(questions, clientMetrics, ExposedReportStore(database), router?.let { AnswerEvaluator(it) }),
+        ExposedPhoneScheduleStore(database),
         generator, router,
-        maxUploadBytes = maxUploadBytes, maxResumesPerUser = maxResumes,
+        maxUploadBytes = maxUploadBytes, maxResumesPerUser = maxResumes, clock = clock,
         sessionLimiter = sessionLimiter, socketConfig = socketConfig,
     )
 }
