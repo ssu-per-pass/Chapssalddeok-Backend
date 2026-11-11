@@ -5,6 +5,8 @@ import kotlinx.coroutines.withContext
 import moe.misakachan.chapssalddeok.data.migration.APP_SCHEMA
 import moe.misakachan.chapssalddeok.domain.interview.InterviewQuestion
 import moe.misakachan.chapssalddeok.domain.interview.InterviewQuestionStore
+import moe.misakachan.chapssalddeok.domain.interview.StoredAnswer
+import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.eq
@@ -87,6 +89,17 @@ class ExposedInterviewQuestionStore(private val database: Database) : InterviewQ
                     it[Answers.durationMs] = durationMs
                 }
             }
+        }
+    }
+
+    override suspend fun answers(sessionId: String): List<StoredAnswer> = withContext(Dispatchers.IO) {
+        transaction(database) {
+            Questions.join(Answers, JoinType.INNER, Questions.id, Answers.questionId)
+                .selectAll().where { Questions.sessionId eq sessionId }
+                .orderBy(Questions.seq, SortOrder.ASC)
+                .map {
+                    StoredAnswer(it[Questions.id], it[Questions.depth], it[Questions.text], it[Answers.transcript], it[Answers.durationMs])
+                }
         }
     }
 
