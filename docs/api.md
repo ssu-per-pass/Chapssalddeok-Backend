@@ -19,6 +19,8 @@
 | 404 | `not_found` | 없거나 내 소유가 아님 |
 | 503 | `database_unconfigured` / `auth_unconfigured` / `ai_unconfigured` | 서버 미구성(안전하게 닫힘) |
 | 503 | `ai_unavailable` | 무료 한도 소진·공급자 장애로 질문을 만들 수 없음 / 리포트 내용 평가를 할 수 없음(나중에 재시도하거나 `partial=true`) |
+| 400 | `invalid_schedule_time` | `scheduledAt` 형식이 틀렸거나 1분~30일 범위 밖 |
+| 409 | `schedule_limit_reached` / `schedule_not_available` | 대기 중인 예약이 10개 / 이미 시작된 예약으로 면접을 만들려 함 |
 | 409 | `not_finished` | 끝나지 않은 면접의 리포트를 요청함 |
 | 422 | `no_answers` | 답변이 하나도 없어 리포트를 만들 수 없음 |
 | 404 | `report_not_found` | 아직 리포트가 만들어지지 않음 |
@@ -39,7 +41,12 @@
 | ✅ | `POST /api/v1/interviews/{id}/report` | 끝난 면접의 리포트 생성. 새로 만들면 `201`, 이미 있으면 `200`으로 같은 리포트. `?partial=true`는 AI 내용 평가 없이 말하기·태도 점수만으로 생성 |
 | ✅ | `GET /api/v1/interviews/{id}/report` | 만들어 둔 리포트 조회(없으면 `404 report_not_found`) |
 | ✅ | `GET /api/v1/interviews` | 내 면접 이력(최신순, `?limit=` 기본 30·최대 100). 리포트가 있으면 판정·점수·지표를 함께 줌(기록 그래프용) |
-| 🔜 B4 | `POST/GET/DELETE /api/v1/phone-schedules` | 전화 면접 예약 |
+| ✅ | `POST /api/v1/phone-schedules` | 전화 면접 예약. 본문 `{ resumeId, jobRole?, scheduledAt }`(`scheduledAt`은 오프셋이 있는 ISO-8601, 지금부터 1분~30일 뒤) → `201 { id, resumeId, jobRole, scheduledAt(UTC), status: "scheduled", sessionId: null }`. 대기 중인 예약은 사용자당 10개까지 |
+| ✅ | `GET /api/v1/phone-schedules` | 내 예약을 시각 순으로. `?status=scheduled`처럼 거를 수 있음. 앱은 기기를 바꾸거나 재설치했을 때 이 목록으로 알람을 다시 등록 |
+| ✅ | `DELETE /api/v1/phone-schedules/{id}` | `204`. 앱은 로컬 알람도 함께 취소 |
+
+### 전화 면접 흐름
+서버는 푸시를 보내지 않습니다. 알람과 통화 화면은 앱(AlarmManager + Foreground Service)이 예약 시각에 직접 띄웁니다. 시각이 되면 앱이 `POST /interviews`를 `{ resumeId, jobRole, mode: "PHONE", scheduleId }`로 호출하고, 서버는 예약을 `started`로 바꾸며 `sessionId`를 연결합니다. 같은 예약으로 두 번 시작하면 `409 schedule_not_available`입니다. 이후는 모의 면접과 같은 WebSocket 흐름입니다.
 
 ### 이력서 업로드 규칙
 - 원본 PDF는 저장하지 않고 추출한 텍스트만 저장합니다(최대 30,000자). 파일명은 경로를 제거해 저장합니다.
