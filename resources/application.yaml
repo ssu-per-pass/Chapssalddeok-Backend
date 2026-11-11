@@ -3,12 +3,4 @@ ktor:
     port: 8080
   application:
     modules:
-      - moe.misakachan.HttpKt.configureHttp
-      - moe.misakachan.SerializationKt.configureSerialization
-      - moe.misakachan.SecurityKt.configureSecurity
-      - moe.misakachan.ResourcesKt.configureResources
-      - moe.misakachan.RequestValidationKt.configureRequestValidation
-      - moe.misakachan.KoinKt.configureKoin
-      - moe.misakachan.PostgresKt.configurePostgres
-      - moe.misakachan.WebsocketsKt.configureWebsockets
-      - moe.misakachan.RoutingKt.configureRouting
+      - moe.misakachan.chapssalddeok.ApplicationKt.module
