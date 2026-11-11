@@ -43,7 +43,7 @@ class AnswerEvaluator(private val router: AiRouter) {
     suspend fun evaluate(jobRole: String?, pairs: List<QaPair>): ContentEvaluation? {
         if (pairs.isEmpty()) return null
         repeat(ATTEMPTS) {
-            val result = router.chat(AiTask.EVALUATION, maxTokens = 2000) { provider -> messages(provider, jobRole, pairs) }
+            val result = router.chat(AiTask.EVALUATION, maxTokens = 3000) { provider -> messages(provider, jobRole, pairs) }
             parse(result.text)?.let { return it }
         }
         return null
