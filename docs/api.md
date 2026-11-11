@@ -11,6 +11,10 @@
 | HTTP | code | 의미 |
 |---|---|---|
 | 401 | `unauthorized` | 토큰 없음·만료·변조·대상 불일치 |
+| 400 | `invalid_pdf` / `missing_file` | PDF가 아니거나 손상됨 / `file` 필드 없음 |
+| 409 | `resume_limit_reached` | 이력서는 사용자당 5개까지 |
+| 413 | `payload_too_large` | PDF는 5 MB까지 |
+| 422 | `no_text` / `too_many_pages` | 텍스트 없음(스캔본 등) / 20쪽 초과 |
 | 404 | `not_found` | 없거나 내 소유가 아님 |
 | 503 | `database_unconfigured` / `auth_unconfigured` | 서버 미구성(안전하게 닫힘) |
 | 500 | `internal_error` | 예기치 못한 오류 |
@@ -23,12 +27,18 @@
 | ✅ | `GET /api/v1/me` | 내 사용자 정보. 첫 호출 시 자동 생성. `{ id, email?, displayName? }` |
 | ✅ | `POST /api/v1/interviews` | 면접 세션 생성 → `201 { id, status }` |
 | ✅ | `GET /api/v1/interviews/{id}` | 내 세션 조회 |
-| 🔜 B1 | `POST /api/v1/resumes` | multipart PDF 업로드 → 텍스트 추출 → `{ id, fileName, textLength }` |
-| 🔜 B1 | `GET /api/v1/resumes`, `GET/DELETE /api/v1/resumes/{id}` | 목록·조회·삭제(텍스트만 저장) |
+| ✅ | `POST /api/v1/resumes` | multipart 필드 `file`(PDF). 텍스트를 추출해 저장 → `201 { id, fileName, textLength, createdAt }` |
+| ✅ | `GET /api/v1/resumes` | 내 이력서 목록(최신순) |
+| ✅ | `GET /api/v1/resumes/{id}` | `{ id, fileName, textLength, createdAt, text }` |
+| ✅ | `DELETE /api/v1/resumes/{id}` | `204`. 추출된 텍스트가 함께 삭제됨 |
 | 🔜 B2 | `POST /api/v1/interviews` 확장 | 본문 `{ resumeId, jobRole, mode: "MOCK" \| "PHONE" }` |
 | 🔜 B3 | `GET /api/v1/interviews/{id}/report` | 판정·지표·질문별 피드백 |
 | 🔜 B3 | `GET /api/v1/reports` | 회차별 요약 목록(기록 그래프용) |
 | 🔜 B4 | `POST/GET/DELETE /api/v1/phone-schedules` | 전화 면접 예약 |
+
+### 이력서 업로드 규칙
+- 원본 PDF는 저장하지 않고 추출한 텍스트만 저장합니다(최대 30,000자). 파일명은 경로를 제거해 저장합니다.
+- 추출은 서버에서 동시에 하나씩 처리합니다(저사양 VM 보호). 스캔 이미지 PDF는 지원하지 않습니다.
 
 ## WebSocket `GET /ws/interviews/{id}` (🔜 B2)
 
