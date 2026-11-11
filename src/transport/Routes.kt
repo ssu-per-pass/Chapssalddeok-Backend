@@ -1,0 +1,78 @@
+package moe.misakachan.chapssalddeok.transport
+
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.principal
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.route
+import io.ktor.server.routing.routing
+import io.ktor.server.websocket.webSocket
+import io.ktor.websocket.Frame
+import io.ktor.websocket.readText
+import kotlinx.serialization.Serializable
+import moe.misakachan.chapssalddeok.auth.FirebaseIdentity
+import moe.misakachan.chapssalddeok.domain.interview.InterviewSessionStore
+import moe.misakachan.chapssalddeok.domain.user.User
+import moe.misakachan.chapssalddeok.domain.user.UserStore
+
+@Serializable
+data class ApiStatus(val status: String)
+
+/** 모든 오류 응답의 공통 형식. */
+@Serializable
+data class ApiError(val code: String, val message: String)
+
+class ApiServices(val users: UserStore, val sessions: InterviewSessionStore)
+
+/**
+ * `/health`만 인증 없이 열린다. 데이터베이스나 인증이 구성되지 않으면 `/api/v1` 하위 전체가 503으로 닫힌다(fail closed).
+ */
+fun Application.configureRoutes(services: ApiServices?, authName: String?) {
+    routing {
+        get("/health") { call.respond(ApiStatus("ok")) }
+        if (services == null || authName == null) {
+            val code = if (services == null) "database_unconfigured" else "auth_unconfigured"
+            route("/api/v1/{path...}") {
+                handle { call.respond(HttpStatusCode.ServiceUnavailable, ApiError(code, "Service is not configured")) }
+            }
+        } else {
+            authenticate(authName) {
+                apiRoutes(services)
+                // 전송 경로 확인용. 면접 이벤트 프로토콜은 docs/api.md 기준으로 이후 단계에서 구현한다.
+                webSocket("/ws/interviews") {
+                    for (frame in incoming) {
+                        if (frame is Frame.Text && frame.readText() == "ping") outgoing.send(Frame.Text("pong"))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private suspend fun ApplicationCall.currentUser(users: UserStore): User {
+    val identity = checkNotNull(principal<FirebaseIdentity>()) { "authenticated route without principal" }
+    return users.upsertByFirebaseUid(identity.uid, identity.email, identity.name)
+}
+
+private fun Route.apiRoutes(services: ApiServices) {
+    route("/api/v1") {
+        get("/me") { call.respond(call.currentUser(services.users)) }
+        route("/interviews") {
+            post {
+                val user = call.currentUser(services.users)
+                call.respond(HttpStatusCode.Created, services.sessions.create(user.id))
+            }
+            get("/{id}") {
+                val user = call.currentUser(services.users)
+                val session = services.sessions.find(user.id, call.parameters["id"].orEmpty())
+                if (session == null) call.respond(HttpStatusCode.NotFound, ApiError("not_found", "Interview session not found"))
+                else call.respond(session)
+            }
+        }
+    }
+}

@@ -1,0 +1,63 @@
+package moe.misakachan.chapssalddeok
+
+import io.ktor.http.HttpStatusCode
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationStopped
+import io.ktor.server.application.install
+import io.ktor.server.application.log
+import io.ktor.server.auth.Authentication
+import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.response.respond
+import io.ktor.server.websocket.WebSockets
+import moe.misakachan.chapssalddeok.auth.FIREBASE_AUTH
+import moe.misakachan.chapssalddeok.auth.firebase
+import moe.misakachan.chapssalddeok.auth.googleJwkProvider
+import moe.misakachan.chapssalddeok.data.DatabaseConfig
+import moe.misakachan.chapssalddeok.data.DatabaseResources
+import moe.misakachan.chapssalddeok.data.interview.ExposedInterviewSessionStore
+import moe.misakachan.chapssalddeok.data.user.ExposedUserStore
+import moe.misakachan.chapssalddeok.transport.ApiError
+import moe.misakachan.chapssalddeok.transport.ApiServices
+import moe.misakachan.chapssalddeok.transport.configureRoutes
+import org.koin.dsl.module
+import org.koin.ktor.ext.get
+import org.koin.ktor.plugin.Koin
+import org.koin.logger.slf4jLogger
+
+fun Application.module() {
+    val databaseConfig = DatabaseConfig.fromEnvironment()
+    val database = databaseConfig?.let(::DatabaseResources)
+    if (database != null) {
+        monitor.subscribe(ApplicationStopped) { database.close() }
+        val applied = database.migrateIfEnabled()
+        if (applied.isNotEmpty()) log.info("Applied migrations: {}", applied)
+    }
+    val firebaseProjectId = System.getenv("FIREBASE_PROJECT_ID")?.takeIf { it.isNotBlank() }
+
+    install(ContentNegotiation) { json() }
+    install(WebSockets) { maxFrameSize = 64 * 1024 }
+    install(StatusPages) {
+        exception<Throwable> { call, cause ->
+            call.application.log.error("Unhandled error", cause)
+            call.respond(HttpStatusCode.InternalServerError, ApiError("internal_error", "Unexpected server error"))
+        }
+    }
+    install(Koin) {
+        slf4jLogger()
+        modules(module {
+            if (database != null) {
+                single { ExposedUserStore(database.database) }
+                single { ExposedInterviewSessionStore(database.database) }
+            }
+        })
+    }
+    if (firebaseProjectId != null) {
+        install(Authentication) { firebase(firebaseProjectId, googleJwkProvider()) }
+    }
+    configureRoutes(
+        services = if (database != null) ApiServices(get<ExposedUserStore>(), get<ExposedInterviewSessionStore>()) else null,
+        authName = if (firebaseProjectId != null) FIREBASE_AUTH else null,
+    )
+}
