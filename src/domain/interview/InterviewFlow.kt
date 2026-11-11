@@ -6,21 +6,33 @@ import moe.misakachan.chapssalddeok.domain.ai.AiRouter
 import moe.misakachan.chapssalddeok.domain.ai.AiTask
 import moe.misakachan.chapssalddeok.domain.ai.ChatMessage
 
-/** 서버 전체와 사용자별 동시 면접 수를 제한한다(저사양 VM과 무료 한도 보호). 단일 인스턴스 기준. */
+/**
+ * 서버 전체와 사용자별 동시 면접 수를 제한한다(저사양 VM과 무료 한도 보호). 단일 인스턴스 기준.
+ * 한도는 면접(세션) 단위로 센다. 같은 면접에 다시 연결하는 것은 새 자리를 쓰지 않는다. 연결이 끊긴 것을
+ * 서버가 늦게 알아채도 앱이 바로 재접속할 수 있어야 하기 때문이다.
+ */
 class InterviewSessionLimiter(private val maxTotal: Int = 2, private val maxPerUser: Int = 1) {
-    private val perUser = mutableMapOf<String, Int>()
+    /** 사용자 → (세션 → 그 세션에 붙어 있는 연결 수) */
+    private val active = mutableMapOf<String, MutableMap<String, Int>>()
 
     @Synchronized
-    fun tryAcquire(userId: String): Boolean {
-        if (perUser.values.sum() >= maxTotal || (perUser[userId] ?: 0) >= maxPerUser) return false
-        perUser[userId] = (perUser[userId] ?: 0) + 1
+    fun tryAcquire(userId: String, sessionId: String): Boolean {
+        val mine = active[userId]
+        if (mine != null && sessionId in mine) {
+            mine[sessionId] = mine.getValue(sessionId) + 1
+            return true
+        }
+        if (active.values.sumOf { it.size } >= maxTotal || (mine?.size ?: 0) >= maxPerUser) return false
+        active.getOrPut(userId) { mutableMapOf() }[sessionId] = 1
         return true
     }
 
     @Synchronized
-    fun release(userId: String) {
-        val left = (perUser[userId] ?: return) - 1
-        if (left <= 0) perUser.remove(userId) else perUser[userId] = left
+    fun release(userId: String, sessionId: String) {
+        val mine = active[userId] ?: return
+        val left = (mine[sessionId] ?: return) - 1
+        if (left <= 0) mine.remove(sessionId) else mine[sessionId] = left
+        if (mine.isEmpty()) active.remove(userId)
     }
 }
 

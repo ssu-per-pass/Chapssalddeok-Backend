@@ -260,6 +260,36 @@ class InterviewSocketTest {
     }
 
     @Test
+    fun `a second connection to the same interview replaces the first instead of being refused`() = testApplication {
+        val h = setup(limiter = InterviewSessionLimiter(maxTotal = 1, maxPerUser = 1))
+        val id = h.session()
+        val client = ws()
+        client.webSocket("/ws/interviews/$id", request = { bearerAuth(token("alice")) }) {
+            assertEquals("question", event().str("type"))
+            // 첫 연결이 아직 열려 있는 채로(서버는 끊긴 줄 모르는 상황) 같은 면접에 다시 붙는다.
+            client.webSocket("/ws/interviews/$id", request = { bearerAuth(token("alice")) }) {
+                val resumed = event()
+                assertEquals("question", resumed.str("type"))
+                assertEquals("1", resumed.str("number"))
+            }
+        }
+    }
+
+    @Test
+    fun `limiter counts interviews not connections`() {
+        val limiter = InterviewSessionLimiter(maxTotal = 2, maxPerUser = 1)
+        assertTrue(limiter.tryAcquire("a", "s1"))
+        assertTrue(limiter.tryAcquire("a", "s1"), "same interview again")
+        assertEquals(false, limiter.tryAcquire("a", "s2"), "one interview per user")
+        assertTrue(limiter.tryAcquire("b", "s3"))
+        assertEquals(false, limiter.tryAcquire("c", "s4"), "server wide limit")
+        limiter.release("a", "s1")
+        assertEquals(false, limiter.tryAcquire("c", "s4"), "a connection is still attached to s1")
+        limiter.release("a", "s1")
+        assertTrue(limiter.tryAcquire("c", "s4"))
+    }
+
+    @Test
     fun `follow-up decisions are parsed leniently`() {
         val parse = moe.misakachan.chapssalddeok.domain.interview.InterviewFlow.Companion::parse
         assertEquals("왜 그랬나요?", parse("""설명: {"followUp": " 왜 그랬나요? "}"""))

@@ -100,14 +100,17 @@ internal fun Route.interviewSocket(services: ApiServices) {
             send(ServerEvent.Error("ai_unconfigured", "AI provider is not configured"))
             return@webSocket close(CloseReason(CloseReason.Codes.INTERNAL_ERROR, "ai_unconfigured"))
         }
-        if (!services.sessionLimiter.tryAcquire(user.id)) {
+        if (!services.sessionLimiter.tryAcquire(user.id, session.id)) {
             send(ServerEvent.Error("session_busy", "Too many interviews are running"))
             return@webSocket close(CloseReason(CloseReason.Codes.TRY_AGAIN_LATER, "session_busy"))
         }
+        // 같은 면접에 다시 연결하면 이전 연결을 대신한다(끊긴 줄 모르는 연결이 남아 있을 수 있다).
+        services.activeSockets.put(session.id, this)?.close(CloseReason(CloseReason.Codes.NORMAL, "replaced"))
         try {
             runInterview(services, session, InterviewFlow(router))
         } finally {
-            services.sessionLimiter.release(user.id)
+            services.activeSockets.remove(session.id, this)
+            services.sessionLimiter.release(user.id, session.id)
         }
     }
 }

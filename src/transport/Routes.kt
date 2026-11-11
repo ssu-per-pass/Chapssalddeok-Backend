@@ -47,6 +47,9 @@ class ApiServices(
     val maxUploadBytes: Long = 5L * 1024 * 1024,
     val maxResumesPerUser: Int = 5,
     val sessionLimiter: InterviewSessionLimiter = InterviewSessionLimiter(),
+    /** 면접 id → 지금 붙어 있는 소켓. 재접속 시 이전 연결을 닫는 데 쓴다. */
+    val activeSockets: java.util.concurrent.ConcurrentHashMap<String, io.ktor.server.websocket.DefaultWebSocketServerSession> =
+        java.util.concurrent.ConcurrentHashMap(),
     val socketConfig: InterviewSocketConfig = InterviewSocketConfig(),
 )
 
