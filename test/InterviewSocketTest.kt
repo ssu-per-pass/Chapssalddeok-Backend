@@ -246,11 +246,17 @@ class InterviewSocketTest {
                 assertEquals("session_busy", event().str("code"))
             }
         }
-        // 첫 면접이 끝나면 자리가 풀린다.
-        runBlocking { kotlinx.coroutines.delay(200) }
-        client.webSocket("/ws/interviews/$other", request = { bearerAuth(token("bob")) }) {
-            assertEquals("question", event().str("type"))
+        // 첫 면접 연결이 닫히면 자리가 풀린다. 서버가 정리하는 시간을 기다리며 다시 시도한다.
+        var opened = false
+        repeat(50) {
+            if (!opened) {
+                client.webSocket("/ws/interviews/$other", request = { bearerAuth(token("bob")) }) {
+                    opened = event().str("type") == "question"
+                }
+                if (!opened) kotlinx.coroutines.delay(100)
+            }
         }
+        assertTrue(opened, "the slot must be released after the first interview disconnects")
     }
 
     @Test
