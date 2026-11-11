@@ -89,6 +89,13 @@ transport
 6. `InterviewFlow`와 WebSocket 이벤트 처리
 7. `docs/api.md` 갱신
 
+## 구현과 설계의 차이
+- 공급자 이름(한도 기록 키)은 `groq`(gpt-oss-20b), `groq-120b`, `groq-stt`, `exaone`입니다.
+- 질문 순서는 `questions.seq`로 표현합니다(기본 질문 10, 20, …, 꼬리질문은 부모 seq + 1). `depth` 컬럼은 예약어 충돌을 피해 `follow_up_depth`로 만들었습니다.
+- `metrics` 이벤트는 B2에서 받기만 하고 저장하지 않습니다(리포트 테이블은 B3).
+- 면접 생성 API는 본문이 없으면 빈 세션을 만들던 기존 동작을 유지합니다.
+- 키 설정과 배포는 [ops.md](ops.md)에 정리했습니다.
+
 ## 확인이 필요한 항목
 - Groq 콘솔의 실제 무료 한도(문서 표가 Developer 기준일 수 있음)
 - EXAONE 학습 거부 설정 방법·기본값, 키 만료(발급 후 30일) 재발급 일정
