@@ -50,7 +50,8 @@ class AnswerEvaluator(private val router: AiRouter) {
     }
 
     private fun messages(provider: String, jobRole: String?, pairs: List<QaPair>): List<ChatMessage> {
-        val budget = if (provider == "exaone") 9_000 else 4_500
+        // Groq 무료 한도는 분당 8K토큰이라 응답 몫(maxTokens)까지 합쳐 넘지 않게 입력을 줄인다.
+        val budget = if (provider == "exaone") 9_000 else 3_000
         val perAnswer = (budget / pairs.size).coerceIn(300, 1_200)
         val transcript = pairs.mapIndexed { i, p ->
             "[${i + 1}${if (p.followUp) " 꼬리질문" else ""}] 질문: ${p.question}\n답변: ${p.answer.take(perAnswer)}"
