@@ -21,10 +21,11 @@ class MigratorTest {
     @Test
     fun `creates all tables only inside the app schema and is idempotent`() {
         val ds = ds("mig-1")
-        assertEquals(listOf("V001"), Migrator(ds).migrate())
+        assertEquals(listOf("V001", "V002"), Migrator(ds).migrate())
         assertEquals(emptyList(), Migrator(ds).migrate())
         val expected = setOf(
             "users", "resumes", "interview_sessions", "questions", "answers", "reports", "report_metrics", "schema_migrations",
+            "ai_usage", "question_bank",
         )
         assertEquals(expected, tables(ds, APP_SCHEMA))
         assertTrue(tables(ds, "public").isEmpty(), "nothing may be created in the public schema")
