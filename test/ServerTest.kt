@@ -28,7 +28,10 @@ import moe.misakachan.chapssalddeok.auth.FIREBASE_AUTH
 import moe.misakachan.chapssalddeok.auth.firebase
 import moe.misakachan.chapssalddeok.data.interview.ExposedInterviewQuestionStore
 import moe.misakachan.chapssalddeok.data.interview.ExposedInterviewSessionStore
+import moe.misakachan.chapssalddeok.domain.ai.AiRouter
+import moe.misakachan.chapssalddeok.domain.interview.InterviewSessionLimiter
 import moe.misakachan.chapssalddeok.domain.interview.QuestionGenerator
+import moe.misakachan.chapssalddeok.transport.InterviewSocketConfig
 import moe.misakachan.chapssalddeok.data.migration.Migrator
 import moe.misakachan.chapssalddeok.data.resume.ExposedResumeStore
 import moe.misakachan.chapssalddeok.data.resume.PdfBoxTextExtractor
@@ -87,9 +90,14 @@ internal fun testServices(
     generator: QuestionGenerator? = null,
     maxUploadBytes: Long = 5L * 1024 * 1024,
     maxResumes: Int = 5,
+    router: AiRouter? = null,
+    socketConfig: InterviewSocketConfig = InterviewSocketConfig(),
+    sessionLimiter: InterviewSessionLimiter = InterviewSessionLimiter(),
 ) = ApiServices(
     ExposedUserStore(database), ExposedInterviewSessionStore(database), ExposedResumeStore(database), PdfBoxTextExtractor(),
-    ExposedInterviewQuestionStore(database), generator, maxUploadBytes, maxResumes,
+    ExposedInterviewQuestionStore(database), generator, router,
+    maxUploadBytes = maxUploadBytes, maxResumesPerUser = maxResumes,
+    sessionLimiter = sessionLimiter, socketConfig = socketConfig,
 )
 
 private fun Application.testModule(ds: DataSource) {
@@ -156,11 +164,9 @@ class ServerTest {
         assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/interviews/missing") { bearerAuth(token("alice")) }.status)
         assertEquals(HttpStatusCode.Unauthorized, client.post("/api/v1/interviews").status)
 
+        // 소켓은 인증 없이는 업그레이드가 거절된다. 면접 이벤트 흐름은 InterviewSocketTest에서 검증한다.
         val wsClient = createClient { install(ClientWebSockets) }
-        wsClient.webSocket("/ws/interviews", request = { bearerAuth(token("alice")) }) {
-            send(Frame.Text("ping"))
-            assertEquals("pong", (incoming.receive() as Frame.Text).readText())
-        }
+        kotlin.test.assertFailsWith<Exception> { wsClient.webSocket("/ws/interviews/${session.id}") { } }
         wsClient.close()
     }
 

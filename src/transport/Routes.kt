@@ -11,12 +11,11 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
-import io.ktor.server.websocket.webSocket
-import io.ktor.websocket.Frame
-import io.ktor.websocket.readText
 import kotlinx.serialization.Serializable
 import moe.misakachan.chapssalddeok.auth.FirebaseIdentity
+import moe.misakachan.chapssalddeok.domain.ai.AiRouter
 import moe.misakachan.chapssalddeok.domain.integration.PdfTextExtractor
+import moe.misakachan.chapssalddeok.domain.interview.InterviewSessionLimiter
 import moe.misakachan.chapssalddeok.domain.interview.InterviewQuestionStore
 import moe.misakachan.chapssalddeok.domain.interview.InterviewSessionStore
 import moe.misakachan.chapssalddeok.domain.interview.QuestionGenerator
@@ -39,8 +38,12 @@ class ApiServices(
     val questions: InterviewQuestionStore,
     /** AI 키가 없으면 null. 이 경우 이력서 기반 면접 생성은 503으로 닫힌다. */
     val generator: QuestionGenerator?,
+    /** STT·꼬리질문용. AI 키가 없으면 null이고 면접 소켓은 열리지 않는다. */
+    val router: AiRouter? = null,
     val maxUploadBytes: Long = 5L * 1024 * 1024,
     val maxResumesPerUser: Int = 5,
+    val sessionLimiter: InterviewSessionLimiter = InterviewSessionLimiter(),
+    val socketConfig: InterviewSocketConfig = InterviewSocketConfig(),
 )
 
 /**
@@ -57,12 +60,7 @@ fun Application.configureRoutes(services: ApiServices?, authName: String?) {
         } else {
             authenticate(authName) {
                 apiRoutes(services)
-                // 전송 경로 확인용. 면접 이벤트 프로토콜은 docs/api.md 기준으로 이후 단계에서 구현한다.
-                webSocket("/ws/interviews") {
-                    for (frame in incoming) {
-                        if (frame is Frame.Text && frame.readText() == "ping") outgoing.send(Frame.Text("pong"))
-                    }
-                }
+                interviewSocket(services)
             }
         }
     }
