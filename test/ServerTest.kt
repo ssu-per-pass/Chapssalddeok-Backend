@@ -26,7 +26,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import moe.misakachan.chapssalddeok.auth.FIREBASE_AUTH
 import moe.misakachan.chapssalddeok.auth.firebase
+import moe.misakachan.chapssalddeok.data.interview.ExposedInterviewQuestionStore
 import moe.misakachan.chapssalddeok.data.interview.ExposedInterviewSessionStore
+import moe.misakachan.chapssalddeok.domain.interview.QuestionGenerator
 import moe.misakachan.chapssalddeok.data.migration.Migrator
 import moe.misakachan.chapssalddeok.data.resume.ExposedResumeStore
 import moe.misakachan.chapssalddeok.data.resume.PdfBoxTextExtractor
@@ -80,15 +82,22 @@ internal fun migratedDataSource(): DataSource {
     return ds
 }
 
+internal fun testServices(
+    database: Database,
+    generator: QuestionGenerator? = null,
+    maxUploadBytes: Long = 5L * 1024 * 1024,
+    maxResumes: Int = 5,
+) = ApiServices(
+    ExposedUserStore(database), ExposedInterviewSessionStore(database), ExposedResumeStore(database), PdfBoxTextExtractor(),
+    ExposedInterviewQuestionStore(database), generator, maxUploadBytes, maxResumes,
+)
+
 private fun Application.testModule(ds: DataSource) {
     val database = Database.connect(ds)
     install(ContentNegotiation) { json() }
     install(WebSockets)
     install(Authentication) { firebase(PROJECT, testJwks) }
-    configureRoutes(
-        ApiServices(ExposedUserStore(database), ExposedInterviewSessionStore(database), ExposedResumeStore(database), PdfBoxTextExtractor()),
-        FIREBASE_AUTH,
-    )
+    configureRoutes(testServices(database), FIREBASE_AUTH)
 }
 
 private fun ApplicationTestBuilder.configured(ds: DataSource = migratedDataSource()) {

@@ -16,6 +16,7 @@ import moe.misakachan.chapssalddeok.auth.firebase
 import moe.misakachan.chapssalddeok.auth.googleJwkProvider
 import moe.misakachan.chapssalddeok.data.DatabaseConfig
 import moe.misakachan.chapssalddeok.data.DatabaseResources
+import moe.misakachan.chapssalddeok.data.interview.ExposedInterviewQuestionStore
 import moe.misakachan.chapssalddeok.data.interview.ExposedInterviewSessionStore
 import moe.misakachan.chapssalddeok.data.resume.ExposedResumeStore
 import moe.misakachan.chapssalddeok.data.resume.PdfBoxTextExtractor
@@ -41,12 +42,7 @@ fun Application.module() {
 
     install(ContentNegotiation) { json() }
     install(WebSockets) { maxFrameSize = 64 * 1024 }
-    install(StatusPages) {
-        exception<Throwable> { call, cause ->
-            call.application.log.error("Unhandled error", cause)
-            call.respond(HttpStatusCode.InternalServerError, ApiError("internal_error", "Unexpected server error"))
-        }
-    }
+    installErrorHandling()
     install(Koin) {
         slf4jLogger()
         modules(module {
@@ -54,6 +50,7 @@ fun Application.module() {
                 single { ExposedUserStore(database.database) }
                 single { ExposedInterviewSessionStore(database.database) }
                 single { ExposedResumeStore(database.database) }
+                single { ExposedInterviewQuestionStore(database.database) }
             }
         })
     }
@@ -61,7 +58,26 @@ fun Application.module() {
         install(Authentication) { firebase(firebaseProjectId, googleJwkProvider()) }
     }
     configureRoutes(
-        services = if (database != null) ApiServices(get<ExposedUserStore>(), get<ExposedInterviewSessionStore>(), get<ExposedResumeStore>(), pdfExtractor) else null,
+        services = if (database != null) ApiServices(
+            get<ExposedUserStore>(), get<ExposedInterviewSessionStore>(), get<ExposedResumeStore>(), pdfExtractor,
+            get<ExposedInterviewQuestionStore>(), generator = null,
+        ) else null,
         authName = if (firebaseProjectId != null) FIREBASE_AUTH else null,
     )
+}
+
+/** 모든 오류를 `{ code, message }` 형식으로 바꾼다. */
+fun Application.installErrorHandling() {
+    install(StatusPages) {
+        exception<io.ktor.server.plugins.BadRequestException> { call, _ ->
+            call.respond(HttpStatusCode.BadRequest, ApiError("bad_request", "Malformed request"))
+        }
+        exception<io.ktor.serialization.ContentConvertException> { call, _ ->
+            call.respond(HttpStatusCode.BadRequest, ApiError("bad_request", "Malformed request body"))
+        }
+        exception<Throwable> { call, cause ->
+            call.application.log.error("Unhandled error", cause)
+            call.respond(HttpStatusCode.InternalServerError, ApiError("internal_error", "Unexpected server error"))
+        }
+    }
 }

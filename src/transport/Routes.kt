@@ -17,7 +17,9 @@ import io.ktor.websocket.readText
 import kotlinx.serialization.Serializable
 import moe.misakachan.chapssalddeok.auth.FirebaseIdentity
 import moe.misakachan.chapssalddeok.domain.integration.PdfTextExtractor
+import moe.misakachan.chapssalddeok.domain.interview.InterviewQuestionStore
 import moe.misakachan.chapssalddeok.domain.interview.InterviewSessionStore
+import moe.misakachan.chapssalddeok.domain.interview.QuestionGenerator
 import moe.misakachan.chapssalddeok.domain.resume.ResumeStore
 import moe.misakachan.chapssalddeok.domain.user.User
 import moe.misakachan.chapssalddeok.domain.user.UserStore
@@ -34,6 +36,9 @@ class ApiServices(
     val sessions: InterviewSessionStore,
     val resumes: ResumeStore,
     val pdf: PdfTextExtractor,
+    val questions: InterviewQuestionStore,
+    /** AI 키가 없으면 null. 이 경우 이력서 기반 면접 생성은 503으로 닫힌다. */
+    val generator: QuestionGenerator?,
     val maxUploadBytes: Long = 5L * 1024 * 1024,
     val maxResumesPerUser: Int = 5,
 )
@@ -73,10 +78,7 @@ private fun Route.apiRoutes(services: ApiServices) {
         get("/me") { call.respond(call.currentUser(services.users)) }
         resumeRoutes(services)
         route("/interviews") {
-            post {
-                val user = call.currentUser(services.users)
-                call.respond(HttpStatusCode.Created, services.sessions.create(user.id))
-            }
+            post { createInterview(services) }
             get("/{id}") {
                 val user = call.currentUser(services.users)
                 val session = services.sessions.find(user.id, call.parameters["id"].orEmpty())

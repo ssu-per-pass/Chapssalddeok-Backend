@@ -47,13 +47,7 @@ class ResumeRoutesTest {
         install(ContentNegotiation) { json() }
         install(io.ktor.server.websocket.WebSockets)
         install(Authentication) { firebase(PROJECT, testJwks) }
-        configureRoutes(
-            ApiServices(
-                ExposedUserStore(db), ExposedInterviewSessionStore(db), ExposedResumeStore(db), PdfBoxTextExtractor(),
-                maxUploadBytes, maxResumes,
-            ),
-            FIREBASE_AUTH,
-        )
+        configureRoutes(testServices(db, null, maxUploadBytes, maxResumes), FIREBASE_AUTH)
     }
 
     private suspend fun HttpClient.upload(uid: String?, bytes: ByteArray, field: String = "file", name: String = "cv.pdf"): HttpResponse =
