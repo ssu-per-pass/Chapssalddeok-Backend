@@ -14,9 +14,15 @@ import io.ktor.server.websocket.WebSockets
 import moe.misakachan.chapssalddeok.auth.FIREBASE_AUTH
 import moe.misakachan.chapssalddeok.auth.firebase
 import moe.misakachan.chapssalddeok.auth.googleJwkProvider
+import moe.misakachan.chapssalddeok.config.AiConfig
+import moe.misakachan.chapssalddeok.config.AppEnv
 import moe.misakachan.chapssalddeok.data.DatabaseConfig
 import moe.misakachan.chapssalddeok.data.DatabaseResources
+import moe.misakachan.chapssalddeok.data.ai.ExposedUsageLedger
+import moe.misakachan.chapssalddeok.data.ai.aiHttpClient
+import moe.misakachan.chapssalddeok.data.ai.buildAi
 import moe.misakachan.chapssalddeok.data.interview.ExposedInterviewQuestionStore
+import moe.misakachan.chapssalddeok.data.interview.ExposedQuestionBankStore
 import moe.misakachan.chapssalddeok.data.interview.ExposedInterviewSessionStore
 import moe.misakachan.chapssalddeok.data.resume.ExposedResumeStore
 import moe.misakachan.chapssalddeok.data.resume.PdfBoxTextExtractor
@@ -30,7 +36,8 @@ import org.koin.ktor.plugin.Koin
 import org.koin.logger.slf4jLogger
 
 fun Application.module() {
-    val databaseConfig = DatabaseConfig.fromEnvironment()
+    val env = AppEnv.load()
+    val databaseConfig = DatabaseConfig.fromEnvironment(env)
     val database = databaseConfig?.let(::DatabaseResources)
     if (database != null) {
         monitor.subscribe(ApplicationStopped) { database.close() }
@@ -38,7 +45,19 @@ fun Application.module() {
         if (applied.isNotEmpty()) log.info("Applied migrations: {}", applied)
     }
     val pdfExtractor = PdfBoxTextExtractor()
-    val firebaseProjectId = System.getenv("FIREBASE_PROJECT_ID")?.takeIf { it.isNotBlank() }
+    val firebaseProjectId = env["FIREBASE_PROJECT_ID"]?.takeIf { it.isNotBlank() }
+    val aiConfig = AiConfig.fromEnv(env)
+    val ai = if (database != null) {
+        val http = aiHttpClient()
+        monitor.subscribe(ApplicationStopped) { http.close() }
+        buildAi(aiConfig, http, ExposedUsageLedger(database.database), ExposedQuestionBankStore(database.database))
+    } else null
+    // 어떤 공급자가 켜졌는지만 남긴다(키 값은 기록하지 않는다).
+    log.info(
+        "AI providers: {} / stt: {}",
+        ai?.llmRoutes?.values?.flatten()?.map { it.name }?.distinct() ?: "none",
+        ai?.stt?.name ?: "none",
+    )
 
     install(ContentNegotiation) { json() }
     install(WebSockets) { maxFrameSize = 64 * 1024 }
@@ -60,7 +79,7 @@ fun Application.module() {
     configureRoutes(
         services = if (database != null) ApiServices(
             get<ExposedUserStore>(), get<ExposedInterviewSessionStore>(), get<ExposedResumeStore>(), pdfExtractor,
-            get<ExposedInterviewQuestionStore>(), generator = null,
+            get<ExposedInterviewQuestionStore>(), generator = ai?.generator, router = ai?.router,
         ) else null,
         authName = if (firebaseProjectId != null) FIREBASE_AUTH else null,
     )

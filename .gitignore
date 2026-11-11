@@ -48,3 +48,8 @@ scan-journal.log
 # Generated from test
 ktor-server/ktor-server-plugins/ktor-server-openapi/docs
 *.actual.json
+# 비밀 설정(키·비밀번호). 예시 파일(*.example)만 커밋한다.
+.env
+.env.*
+!.env.example
+ops/*.env
