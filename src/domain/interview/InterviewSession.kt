@@ -2,12 +2,32 @@ package moe.misakachan.chapssalddeok.domain.interview
 
 import kotlinx.serialization.Serializable
 
+object InterviewStatus {
+    const val CREATED = "created"
+    const val IN_PROGRESS = "in_progress"
+    const val FINISHED = "finished"
+}
+
+object InterviewMode {
+    const val MOCK = "MOCK"
+    const val PHONE = "PHONE"
+    val all = setOf(MOCK, PHONE)
+}
+
 @Serializable
-data class InterviewSession(val id: String, val status: String = "created")
+data class InterviewSession(
+    val id: String,
+    val status: String = InterviewStatus.CREATED,
+    val resumeId: String? = null,
+    val jobRole: String? = null,
+    val mode: String = InterviewMode.MOCK,
+)
 
 interface InterviewSessionStore {
-    suspend fun create(userId: String): InterviewSession
+    suspend fun create(userId: String, resumeId: String? = null, jobRole: String? = null, mode: String = InterviewMode.MOCK): InterviewSession
 
     /** 다른 사용자의 세션은 존재하지 않는 것으로 취급한다. */
     suspend fun find(userId: String, id: String): InterviewSession?
+
+    suspend fun updateStatus(id: String, status: String)
 }

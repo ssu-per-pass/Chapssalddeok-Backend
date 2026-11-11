@@ -35,7 +35,7 @@ CREATE TABLE chapssalddeok.questions (
     id VARCHAR(36) PRIMARY KEY,
     session_id VARCHAR(36) NOT NULL REFERENCES chapssalddeok.interview_sessions (id) ON DELETE CASCADE,
     seq INTEGER NOT NULL,
-    depth INTEGER DEFAULT 0 NOT NULL,
+    follow_up_depth INTEGER DEFAULT 0 NOT NULL,
     parent_question_id VARCHAR(36) REFERENCES chapssalddeok.questions (id) ON DELETE CASCADE,
     text TEXT NOT NULL,
     UNIQUE (session_id, seq)
