@@ -16,7 +16,9 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.serialization.Serializable
 import moe.misakachan.chapssalddeok.auth.FirebaseIdentity
+import moe.misakachan.chapssalddeok.domain.integration.PdfTextExtractor
 import moe.misakachan.chapssalddeok.domain.interview.InterviewSessionStore
+import moe.misakachan.chapssalddeok.domain.resume.ResumeStore
 import moe.misakachan.chapssalddeok.domain.user.User
 import moe.misakachan.chapssalddeok.domain.user.UserStore
 
@@ -27,7 +29,14 @@ data class ApiStatus(val status: String)
 @Serializable
 data class ApiError(val code: String, val message: String)
 
-class ApiServices(val users: UserStore, val sessions: InterviewSessionStore)
+class ApiServices(
+    val users: UserStore,
+    val sessions: InterviewSessionStore,
+    val resumes: ResumeStore,
+    val pdf: PdfTextExtractor,
+    val maxUploadBytes: Long = 5L * 1024 * 1024,
+    val maxResumesPerUser: Int = 5,
+)
 
 /**
  * `/health`만 인증 없이 열린다. 데이터베이스나 인증이 구성되지 않으면 `/api/v1` 하위 전체가 503으로 닫힌다(fail closed).
@@ -54,7 +63,7 @@ fun Application.configureRoutes(services: ApiServices?, authName: String?) {
     }
 }
 
-private suspend fun ApplicationCall.currentUser(users: UserStore): User {
+internal suspend fun ApplicationCall.currentUser(users: UserStore): User {
     val identity = checkNotNull(principal<FirebaseIdentity>()) { "authenticated route without principal" }
     return users.upsertByFirebaseUid(identity.uid, identity.email, identity.name)
 }
@@ -62,6 +71,7 @@ private suspend fun ApplicationCall.currentUser(users: UserStore): User {
 private fun Route.apiRoutes(services: ApiServices) {
     route("/api/v1") {
         get("/me") { call.respond(call.currentUser(services.users)) }
+        resumeRoutes(services)
         route("/interviews") {
             post {
                 val user = call.currentUser(services.users)

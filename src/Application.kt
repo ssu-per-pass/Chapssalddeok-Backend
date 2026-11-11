@@ -17,6 +17,8 @@ import moe.misakachan.chapssalddeok.auth.googleJwkProvider
 import moe.misakachan.chapssalddeok.data.DatabaseConfig
 import moe.misakachan.chapssalddeok.data.DatabaseResources
 import moe.misakachan.chapssalddeok.data.interview.ExposedInterviewSessionStore
+import moe.misakachan.chapssalddeok.data.resume.ExposedResumeStore
+import moe.misakachan.chapssalddeok.data.resume.PdfBoxTextExtractor
 import moe.misakachan.chapssalddeok.data.user.ExposedUserStore
 import moe.misakachan.chapssalddeok.transport.ApiError
 import moe.misakachan.chapssalddeok.transport.ApiServices
@@ -34,6 +36,7 @@ fun Application.module() {
         val applied = database.migrateIfEnabled()
         if (applied.isNotEmpty()) log.info("Applied migrations: {}", applied)
     }
+    val pdfExtractor = PdfBoxTextExtractor()
     val firebaseProjectId = System.getenv("FIREBASE_PROJECT_ID")?.takeIf { it.isNotBlank() }
 
     install(ContentNegotiation) { json() }
@@ -50,6 +53,7 @@ fun Application.module() {
             if (database != null) {
                 single { ExposedUserStore(database.database) }
                 single { ExposedInterviewSessionStore(database.database) }
+                single { ExposedResumeStore(database.database) }
             }
         })
     }
@@ -57,7 +61,7 @@ fun Application.module() {
         install(Authentication) { firebase(firebaseProjectId, googleJwkProvider()) }
     }
     configureRoutes(
-        services = if (database != null) ApiServices(get<ExposedUserStore>(), get<ExposedInterviewSessionStore>()) else null,
+        services = if (database != null) ApiServices(get<ExposedUserStore>(), get<ExposedInterviewSessionStore>(), get<ExposedResumeStore>(), pdfExtractor) else null,
         authName = if (firebaseProjectId != null) FIREBASE_AUTH else null,
     )
 }

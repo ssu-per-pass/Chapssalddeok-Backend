@@ -28,6 +28,8 @@ import moe.misakachan.chapssalddeok.auth.FIREBASE_AUTH
 import moe.misakachan.chapssalddeok.auth.firebase
 import moe.misakachan.chapssalddeok.data.interview.ExposedInterviewSessionStore
 import moe.misakachan.chapssalddeok.data.migration.Migrator
+import moe.misakachan.chapssalddeok.data.resume.ExposedResumeStore
+import moe.misakachan.chapssalddeok.data.resume.PdfBoxTextExtractor
 import moe.misakachan.chapssalddeok.data.user.ExposedUserStore
 import moe.misakachan.chapssalddeok.domain.interview.InterviewSession
 import moe.misakachan.chapssalddeok.domain.user.User
@@ -45,11 +47,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import io.ktor.client.plugins.websocket.WebSockets as ClientWebSockets
 
-private const val PROJECT = "chapssalddeok-test"
+internal const val PROJECT = "chapssalddeok-test"
 
 private val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
 
-private val testJwks = JwkProvider {
+internal val testJwks = JwkProvider {
     val b64 = Base64.getUrlEncoder().withoutPadding()
     val pub = keyPair.public as RSAPublicKey
     Jwk.fromValues(
@@ -61,7 +63,7 @@ private val testJwks = JwkProvider {
     )
 }
 
-private fun token(uid: String, project: String = PROJECT, email: String? = "$uid@example.com"): String =
+internal fun token(uid: String, project: String = PROJECT, email: String? = "$uid@example.com"): String =
     JWT.create().withKeyId("k1")
         .withIssuer("https://securetoken.google.com/$project")
         .withAudience(project)
@@ -72,7 +74,7 @@ private fun token(uid: String, project: String = PROJECT, email: String? = "$uid
 
 private var dbCounter = 0
 
-private fun migratedDataSource(): DataSource {
+internal fun migratedDataSource(): DataSource {
     val ds = JdbcDataSource().apply { setURL("jdbc:h2:mem:cs-${dbCounter++};MODE=PostgreSQL;DB_CLOSE_DELAY=-1") }
     Migrator(ds).migrate()
     return ds
@@ -83,7 +85,10 @@ private fun Application.testModule(ds: DataSource) {
     install(ContentNegotiation) { json() }
     install(WebSockets)
     install(Authentication) { firebase(PROJECT, testJwks) }
-    configureRoutes(ApiServices(ExposedUserStore(database), ExposedInterviewSessionStore(database)), FIREBASE_AUTH)
+    configureRoutes(
+        ApiServices(ExposedUserStore(database), ExposedInterviewSessionStore(database), ExposedResumeStore(database), PdfBoxTextExtractor()),
+        FIREBASE_AUTH,
+    )
 }
 
 private fun ApplicationTestBuilder.configured(ds: DataSource = migratedDataSource()) {
