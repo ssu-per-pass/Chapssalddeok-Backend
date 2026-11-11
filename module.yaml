@@ -1,6 +1,8 @@
 product: jvm/app
 
 dependencies:
+  - $ktor.client.core
+  - $ktor.client.cio
   - $ktor.serialization.kotlinx.json
   - $ktor.server.config.yaml
   - $ktor.server.auth
@@ -23,6 +25,7 @@ dependencies:
 test-dependencies:
   - $ktor.server.testHost
   - $ktor.client.websockets
+  - $ktor.client.mock
   - $libs.h2database.h2
 
 settings:
