@@ -2,34 +2,28 @@ product: jvm/app
 
 dependencies:
   - $ktor.serialization.kotlinx.json
+  - $ktor.server.config.yaml
   - $ktor.server.auth
   - $ktor.server.auth.jwt
-  - $ktor.server.callLogging
-  - $ktor.server.config.yaml
   - $ktor.server.contentNegotiation
   - $ktor.server.core
-  - $ktor.server.cors
-  - $ktor.server.csrf
+  - $ktor.server.statusPages
   - $ktor.server.netty
-  - $ktor.server.requestValidation
-  - $ktor.server.resources
-  - $ktor.server.routingOpenapi
-  - $ktor.server.sessions
-  - $ktor.server.swagger
   - $ktor.server.websockets
-  - $libs.h2database.h2
-  - $libs.kborowy.firebaseAuthProvider
   - $libs.koin.ktor
   - $libs.koin.loggerSlf4j
   - $libs.logback.classic
-  - $libs.openfolder.kotlinAsyncapiKtor
   - $libs.postgresql
+  - $libs.exposed.core
+  - $libs.exposed.jdbc
+  - $libs.hikaricp
 
 test-dependencies:
   - $ktor.server.testHost
+  - $ktor.client.websockets
+  - $libs.h2database.h2
 
 settings:
   ktor: enabled
   kotlin:
     serialization: enabled
-
