@@ -21,13 +21,16 @@ class AiRouter(
                 last = ProviderException("Quota exhausted for ${provider.name}")
                 continue
             }
+            val startedAt = System.currentTimeMillis()
             try {
                 val result = provider.chat(messages, maxTokens)
                 val actual = if (result.totalTokens > 0) result.totalTokens.toLong() else estimate
                 quota.adjust(provider.name, QuotaUnit.TOKENS, actual - estimate)
+                log.info("AI {} {} ok {}ms tokens={}", task, provider.name, System.currentTimeMillis() - startedAt, result.totalTokens)
                 return result
             } catch (e: ProviderException) {
                 quota.adjust(provider.name, QuotaUnit.TOKENS, -estimate)
+                log.warn("AI {} {} failed {}ms: {}", task, provider.name, System.currentTimeMillis() - startedAt, e.message)
                 last = e
             } catch (e: CancellationException) {
                 quota.adjust(provider.name, QuotaUnit.TOKENS, -estimate)
@@ -55,6 +58,8 @@ class AiRouter(
     }
 
     companion object {
+        private val log = org.slf4j.LoggerFactory.getLogger(AiRouter::class.java)
+
         /** 한글 기준으로 보수적으로(글자당 1.5토큰) 추정한다. 실제 사용량은 응답으로 보정한다. */
         fun estimateTokens(messages: List<ChatMessage>): Long = messages.sumOf { ceil(it.content.length * 1.5).toLong() + 4 }
     }
