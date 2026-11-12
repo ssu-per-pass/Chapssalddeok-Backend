@@ -23,7 +23,7 @@ class AiBundle(
  * 설정된 키에 맞춰 공급자와 작업별 순서를 구성한다. 키가 하나도 없으면 null.
  *
  * - 꼬리질문(지연 중요): Groq 20b → Groq 120b → EXAONE
- * - 기본 질문 생성·평가(긴 문맥): EXAONE → Groq
+ * - 기본 질문 생성·평가(긴 문맥): Groq 120b → EXAONE(실서버에서 EXAONE은 응답이 60초를 넘겨 실패하는 일이 있어 폴백으로 둠)
  * - STT: Groq Whisper
  * 공급자 이름은 한도 기록의 키이기도 하다(`groq`, `groq-120b`, `groq-stt`, `exaone`).
  */
@@ -46,8 +46,8 @@ fun buildAi(config: AiConfig, client: HttpClient, ledger: UsageLedger, bank: Que
 
     val routes = mapOf(
         AiTask.FOLLOW_UP to listOfNotNull(groq, groqLarge, exaone),
-        AiTask.QUESTION_GEN to listOfNotNull(exaone, groq),
-        AiTask.EVALUATION to listOfNotNull(exaone, groqLarge),
+        AiTask.QUESTION_GEN to listOfNotNull(groqLarge, exaone, groq),
+        AiTask.EVALUATION to listOfNotNull(groqLarge, exaone),
     )
     val budgets = buildMap {
         put("groq" to QuotaUnit.TOKENS, config.groqDailyTokens)

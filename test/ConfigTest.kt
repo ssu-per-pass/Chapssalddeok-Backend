@@ -75,11 +75,11 @@ class ConfigTest {
 
         val both = assertNotNull(routes(AiConfig("g", "e")))
         assertEquals(listOf("groq", "groq-120b", "exaone"), both.llmRoutes[AiTask.FOLLOW_UP]!!.map { it.name })
-        assertEquals(listOf("exaone", "groq"), both.llmRoutes[AiTask.QUESTION_GEN]!!.map { it.name })
+        assertEquals(listOf("groq-120b", "exaone", "groq"), both.llmRoutes[AiTask.QUESTION_GEN]!!.map { it.name })
         assertEquals("groq-stt", both.stt?.name)
 
         val groqOnly = assertNotNull(routes(AiConfig("g", null)))
-        assertEquals(listOf("groq"), groqOnly.llmRoutes[AiTask.QUESTION_GEN]!!.map { it.name })
+        assertEquals(listOf("groq-120b", "groq"), groqOnly.llmRoutes[AiTask.QUESTION_GEN]!!.map { it.name })
 
         val exaoneOnly = assertNotNull(routes(AiConfig(null, "e")))
         assertEquals(listOf("exaone"), exaoneOnly.llmRoutes[AiTask.FOLLOW_UP]!!.map { it.name })
