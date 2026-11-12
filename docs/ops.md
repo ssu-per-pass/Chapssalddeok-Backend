@@ -77,7 +77,7 @@ nano /etc/chapssalddeok/chapssalddeok.env
    ```bash
    DEPLOY_HOST=ubuntu@<서버 주소> DEPLOY_KEY=<키 파일> ./ops/deploy.sh
    ```
-5. nginx: 사용할 서브도메인을 Cloudflare DNS에 추가하고, `ops/nginx/chapssalddeok.conf`의 `server_name`과 인증서 경로를 바꿔 새 사이트로 등록합니다. 기존 사이트 파일은 건드리지 않습니다. 적용 전에 반드시 검사하고 **reload**(무중단)만 씁니다.
+5. nginx: 사용할 서브도메인을 Cloudflare DNS에 추가하고, `ops/nginx/chapssalddeok.conf`(도메인 chapssalddeok.misakachan.moe, 기존 와일드카드 오리진 인증서 사용)를 새 사이트로 등록합니다. 기존 사이트 파일은 건드리지 않습니다. 적용 전에 반드시 검사하고 **reload**(무중단)만 씁니다.
    ```bash
    sudo install -m 644 /tmp/chapssalddeok.conf /etc/nginx/sites-available/chapssalddeok && sudo ln -s /etc/nginx/sites-available/chapssalddeok /etc/nginx/sites-enabled/chapssalddeok
    ```
