@@ -98,3 +98,12 @@ nano /etc/chapssalddeok/chapssalddeok.env
 1. 해당 콘솔에서 키를 즉시 폐기하고 새로 발급합니다.
 2. 서버의 환경 파일을 갱신하고 서비스를 재시작합니다.
 3. git에 올라갔다면 이력에서 지우는 것만으로는 부족하니 키 폐기가 먼저입니다.
+
+## Docker 묶음으로 운영 (2026-11-12부터)
+
+서버는 프로젝트마다 Docker 묶음을 따로 두고 시연 때 하나만 켭니다(`/srv/stacks/README.md`). 찹쌀떡은 앱과 전용 Postgres 컨테이너로 돌고, 위의 호스트 PostgreSQL·systemd 서비스 절차는 더 이상 쓰지 않습니다.
+
+- 켜기: `/srv/stacks/switch.sh chapssalddeok`, 끄기: `switch.sh none`. 외부 접속은 그대로 호스트 nginx 443 → `127.0.0.1:8300`입니다.
+- 설정: 서버 `/srv/stacks/chapssalddeok/.env`(chmod 600)에 DB와 앱 변수를 함께 둡니다. 견본은 `ops/docker/compose.yml` 머리말.
+- 새 버전 올리기: PC에서 `ops/deploy.sh`의 빌드 단계로 jar를 만든 뒤 `docker build --platform linux/amd64 -f ops/docker/Dockerfile -t chapssalddeok-api:latest .`, `docker save chapssalddeok-api:latest | ssh <서버> docker load`, 서버에서 `docker compose -f /srv/stacks/chapssalddeok/compose.yml -p chapssalddeok up -d api`.
+- `docker compose down -v`는 쓰지 않습니다(DB 볼륨이 지워집니다).
