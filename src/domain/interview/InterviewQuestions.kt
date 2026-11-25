@@ -3,7 +3,10 @@ package moe.misakachan.chapssalddeok.domain.interview
 data class InterviewQuestion(val id: String, val seq: Int, val depth: Int, val text: String, val answered: Boolean)
 
 /** 답변이 저장된 질문과 그 전사문. 리포트 계산의 입력이다. */
-data class StoredAnswer(val questionId: String, val depth: Int, val question: String, val transcript: String, val durationMs: Int?)
+data class StoredAnswer(val questionId: String, val seq: Int, val depth: Int, val question: String, val transcript: String, val durationMs: Int?) {
+    /** 화면에 보이는 기본 질문 번호. 꼬리질문은 부모와 같은 번호다. */
+    val number: Int get() = (seq - depth) / 10
+}
 
 /**
  * 세션의 질문과 답변. 기본 질문의 seq는 10, 20, 30…이고 꼬리질문은 부모 seq + 1이라서

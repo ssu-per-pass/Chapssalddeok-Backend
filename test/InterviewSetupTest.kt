@@ -210,4 +210,51 @@ class InterviewCreationTest {
         assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
         assertEquals("ai_unavailable", code(response.bodyAsText()))
     }
+
+    @Test
+    fun `question count and follow-up switch shape the session`() = testApplication {
+        val ds = migratedDataSource()
+        val seven = (1..7).joinToString(",", "[", "]") { "\"질문 $it 입니다.\"" }
+        val llm = FakeLlm("exaone", reply = { seven })
+        setup(ds, llm)
+        val db = Database.connect(ds)
+        val resume = assertNotNull(ExposedResumeStore(db).create(client.userId("alice"), "cv.pdf", "text", 5, jobRole = "안드로이드"))
+
+        val short = client.create("alice", """{"resumeId":"${resume.id}","questionCount":3,"followUp":false}""")
+        assertEquals(HttpStatusCode.Created, short.status)
+        val session = Json.decodeFromString<InterviewSession>(short.bodyAsText())
+        assertEquals(false, session.followUp)
+        assertEquals("안드로이드", session.jobRole, "the resume's job role is the default")
+        assertEquals(3, ExposedInterviewQuestionStore(db).list(session.id).size)
+
+        val long = Json.decodeFromString<InterviewSession>(
+            client.create("alice", """{"resumeId":"${resume.id}","questionCount":7}""").bodyAsText(),
+        )
+        assertEquals(true, long.followUp)
+        assertEquals(7, ExposedInterviewQuestionStore(db).list(long.id).size)
+        assertEquals(1, llm.calls.size, "all seven questions were generated once and cached")
+
+        val bad = client.create("alice", """{"resumeId":"${resume.id}","questionCount":8}""")
+        assertEquals(HttpStatusCode.BadRequest, bad.status)
+        assertEquals("invalid_question_count", code(bad.bodyAsText()))
+    }
+
+    @Test
+    fun `given questions skip generation and need no resume`() = testApplication {
+        val ds = migratedDataSource()
+        val llm = FakeLlm("exaone", reply = { FIVE })
+        setup(ds, llm)
+        val db = Database.connect(ds)
+        client.userId("alice")
+
+        val retry = client.create("alice", """{"questions":["  갈등을 조율한 경험을 말해 주세요. "],"jobRole":"백엔드"}""")
+        assertEquals(HttpStatusCode.Created, retry.status)
+        val session = Json.decodeFromString<InterviewSession>(retry.bodyAsText())
+        assertEquals(null, session.resumeId)
+        assertEquals(listOf("갈등을 조율한 경험을 말해 주세요."), ExposedInterviewQuestionStore(db).list(session.id).map { it.text })
+        assertTrue(llm.calls.isEmpty())
+
+        assertEquals("invalid_questions", code(client.create("alice", """{"questions":[]}""").bodyAsText()))
+        assertEquals("invalid_questions", code(client.create("alice", """{"questions":["${"가".repeat(301)}"]}""").bodyAsText()))
+    }
 }

@@ -5,35 +5,57 @@ import io.ktor.http.content.PartData
 import io.ktor.http.content.forEachPart
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.contentLength
+import io.ktor.server.request.receive
 import io.ktor.server.request.receiveMultipart
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
+import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.utils.io.readRemaining
 import kotlinx.io.readByteArray
+import kotlinx.serialization.Serializable
 import moe.misakachan.chapssalddeok.domain.integration.PdfRejectedException
 import moe.misakachan.chapssalddeok.domain.integration.PdfRejectedException.Reason
 
 private const val MULTIPART_OVERHEAD = 64 * 1024L
 
-private class Upload(val fileName: String, val bytes: ByteArray)
+private class Upload(val fileName: String, val bytes: ByteArray, val jobRole: String?)
+
+@Serializable
+data class UpdateResumeRequest(val jobRole: String? = null)
+
+private const val MAX_JOB_ROLE = 100
+
+private class InvalidJobRole : RuntimeException()
+
+/** 앞뒤 공백을 지우고 빈 값은 null. 너무 길면 [InvalidJobRole]. */
+private fun cleanJobRole(raw: String?): String? {
+    val role = raw?.trim()?.ifEmpty { null } ?: return null
+    if (role.length > MAX_JOB_ROLE) throw InvalidJobRole()
+    return role
+}
+
+private val invalidJobRole = ApiError("invalid_job_role", "jobRole must be at most $MAX_JOB_ROLE characters")
 
 /** 업로드 크기 제한을 넘으면 null. 파일 파트가 없어도 null이 아닌 빈 결과(여기서는 예외)로 구분한다. */
 private class UploadTooLarge : RuntimeException()
 
 private suspend fun ApplicationCall.readPdfUpload(maxBytes: Long): Upload? {
-    var upload: Upload? = null
+    var file: Pair<String, ByteArray>? = null
+    var jobRole: String? = null
     receiveMultipart().forEachPart { part ->
-        if (part is PartData.FileItem && part.name == "file" && upload == null) {
+        if (part is PartData.FileItem && part.name == "file" && file == null) {
             val bytes = part.provider().readRemaining(maxBytes + 1).readByteArray()
             if (bytes.size > maxBytes) throw UploadTooLarge()
-            upload = Upload(sanitizeFileName(part.originalFileName), bytes)
+            file = sanitizeFileName(part.originalFileName) to bytes
+        } else if (part is PartData.FormItem && part.name == "jobRole") {
+            jobRole = part.value
         }
     }
-    return upload
+    return file?.let { (name, bytes) -> Upload(name, bytes, jobRole) }
 }
 
 private fun sanitizeFileName(raw: String?): String =
@@ -58,6 +80,11 @@ internal fun Route.resumeRoutes(services: ApiServices) {
             } catch (e: UploadTooLarge) {
                 return@post call.respond(HttpStatusCode.PayloadTooLarge, tooLarge)
             } ?: return@post call.respond(HttpStatusCode.BadRequest, ApiError("missing_file", "Multipart field 'file' is required"))
+            val jobRole = try {
+                cleanJobRole(upload.jobRole)
+            } catch (e: InvalidJobRole) {
+                return@post call.respond(HttpStatusCode.BadRequest, invalidJobRole)
+            }
 
             val text = try {
                 services.pdf.extract(upload.bytes)
@@ -69,7 +96,7 @@ internal fun Route.resumeRoutes(services: ApiServices) {
                 }
                 return@post call.respond(status, ApiError(code, e.message.orEmpty()))
             }
-            val saved = services.resumes.create(user.id, upload.fileName, text, services.maxResumesPerUser)
+            val saved = services.resumes.create(user.id, upload.fileName, text, services.maxResumesPerUser, jobRole)
                 ?: return@post call.respond(HttpStatusCode.Conflict, limitReached)
             call.respond(HttpStatusCode.Created, saved)
         }
@@ -79,6 +106,17 @@ internal fun Route.resumeRoutes(services: ApiServices) {
             val resume = services.resumes.find(user.id, call.parameters["id"].orEmpty())
             if (resume == null) call.respond(HttpStatusCode.NotFound, ApiError("not_found", "Resume not found"))
             else call.respond(resume)
+        }
+        patch("/{id}") {
+            val user = call.currentUser(services.users)
+            val jobRole = try {
+                cleanJobRole(call.receive<UpdateResumeRequest>().jobRole)
+            } catch (e: InvalidJobRole) {
+                return@patch call.respond(HttpStatusCode.BadRequest, invalidJobRole)
+            }
+            val updated = services.resumes.updateJobRole(user.id, call.parameters["id"].orEmpty(), jobRole)
+            if (updated == null) call.respond(HttpStatusCode.NotFound, ApiError("not_found", "Resume not found"))
+            else call.respond(updated)
         }
         delete("/{id}") {
             val user = call.currentUser(services.users)

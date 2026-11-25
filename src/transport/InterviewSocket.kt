@@ -200,6 +200,12 @@ private suspend fun DefaultWebSocketServerSession.runInterview(services: ApiServ
                         send(ServerEvent.Transcript(question.id, transcript))
                         all = services.questions.list(session.id)
 
+                        if (!session.followUp) {
+                            current = flow.nextQuestion(all)
+                            val next = current ?: return finish()
+                            send(questionEvent(next, all))
+                            continue
+                        }
                         val decision = async {
                             try {
                                 flow.followUp(question, transcript, session.jobRole, all.count { it.depth > 0 })

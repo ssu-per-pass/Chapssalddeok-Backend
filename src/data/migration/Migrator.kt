@@ -8,7 +8,9 @@ const val APP_SCHEMA = "chapssalddeok"
 data class Migration(val version: String, val sql: String)
 
 object Migrations {
-    private val files = listOf("V001__init.sql", "V002__ai_usage_question_bank.sql", "V003__report_details.sql", "V004__phone_schedules.sql")
+    private val files = listOf("V001__init.sql", "V002__ai_usage_question_bank.sql", "V003__report_details.sql", "V004__phone_schedules.sql",
+        "V005__profile_and_interview_options.sql",
+    )
 
     fun load(): List<Migration> = files.map { name ->
         val stream = Migrations::class.java.classLoader.getResourceAsStream("db/migration/$name")

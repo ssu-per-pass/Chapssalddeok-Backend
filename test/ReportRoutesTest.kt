@@ -47,7 +47,9 @@ import io.ktor.client.plugins.websocket.WebSockets as ClientWebSockets
 class ReportRoutesTest {
     private val evaluationJson = """
         {"scores": {"communication": 80, "problem_solving": 80, "self_development": 80, "interpersonal": 80, "work_ethic": 80},
-         "summary": "구체적인 경험이 잘 드러났습니다.", "strengths": ["역할이 분명함"], "improvements": ["수치를 더 말해 보세요"]}
+         "summary": "구체적인 경험이 잘 드러났습니다.", "strengths": ["역할이 분명함"], "improvements": ["수치를 더 말해 보세요"],
+         "nextGoal": "결과를 수치로 말해 보기",
+         "questions": [{"n": 1, "rating": "good", "strength": "맡은 역할이 분명해요.", "improvement": "성과를 수치로 덧붙여 보세요."}]}
     """.trimIndent()
 
     private class Harness(val db: Database, val evaluator: FakeLlm)
@@ -109,12 +111,24 @@ class ReportRoutesTest {
         assertEquals(80.0, metrics["score_content"]!!.jsonObject["value"]!!.jsonPrimitive.double)
         assertTrue("speech_rate_spm" in metrics)
         assertFalse("posture_ratio" in metrics, "no device metrics were reported")
+        assertEquals("결과를 수치로 말해 보기", body.str("nextGoal"))
+        val question = body["questions"]!!.jsonArray.single().jsonObject
+        assertEquals("자기소개를 해 주세요.", question.str("question"))
+        assertEquals("저는 프로젝트에서 서버를 맡아 개발했습니다", question.str("answer"))
+        assertEquals(1, question["number"]!!.jsonPrimitive.int)
+        assertEquals(0, question["depth"]!!.jsonPrimitive.int)
+        assertEquals("GOOD", question.str("rating"))
+        assertEquals("좋아요", question.str("ratingLabel"))
+        assertEquals("맡은 역할이 분명해요.", question.str("strength"))
+        assertEquals("성과를 수치로 덧붙여 보세요.", question.str("improvement"))
 
         val again = createReport(id)
         assertEquals(HttpStatusCode.OK, again.status)
         assertEquals(body.str("id"), again.obj().str("id"))
         assertEquals(1, h.evaluator.calls.size, "the model is not asked twice")
-        assertEquals(body.str("id"), getReport(id).obj().str("id"))
+        val fetched = getReport(id).obj()
+        assertEquals(body.str("id"), fetched.str("id"))
+        assertEquals(body["questions"], fetched["questions"], "stored feedback comes back on GET")
     }
 
     @Test

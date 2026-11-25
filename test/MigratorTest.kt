@@ -21,7 +21,7 @@ class MigratorTest {
     @Test
     fun `creates all tables only inside the app schema and is idempotent`() {
         val ds = ds("mig-1")
-        assertEquals(listOf("V001", "V002", "V003", "V004"), Migrator(ds).migrate())
+        assertEquals(listOf("V001", "V002", "V003", "V004", "V005"), Migrator(ds).migrate())
         assertEquals(emptyList(), Migrator(ds).migrate())
         val expected = setOf(
             "users", "resumes", "interview_sessions", "questions", "answers", "reports", "report_metrics", "schema_migrations",

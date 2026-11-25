@@ -297,4 +297,24 @@ class InterviewSocketTest {
         assertEquals(null, parse("""{"followUp": "  "}"""))
         assertEquals(null, parse("형식 오류"))
     }
+
+    @Test
+    fun `sessions created without follow-ups never ask the model for one`() = testApplication {
+        val h = setup()
+        val userId = ExposedUserStore(h.db).upsertByFirebaseUid("alice", null, null).id
+        val session = ExposedInterviewSessionStore(h.db).create(userId, followUp = false)
+        ExposedInterviewQuestionStore(h.db).addBase(session.id, listOf("첫 질문입니다.", "둘째 질문입니다."))
+        ws().webSocket("/ws/interviews/${session.id}", request = { bearerAuth(token("alice")) }) {
+            val q1 = event()
+            answer(q1.str("questionId"))
+            assertEquals("transcript", event().str("type"))
+            val q2 = event()
+            assertEquals("2", q2.str("number"))
+            assertEquals("0", q2.str("depth"))
+            answer(q2.str("questionId"))
+            assertEquals("transcript", event().str("type"))
+            assertEquals("finished", event().str("type"))
+        }
+        assertTrue(h.llm.calls.isEmpty(), "no follow-up decisions are requested")
+    }
 }

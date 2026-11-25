@@ -13,6 +13,8 @@
 | 401 | `unauthorized` | 토큰 없음·만료·변조·대상 불일치 |
 | 400 | `invalid_pdf` / `missing_file` | PDF가 아니거나 손상됨 / `file` 필드 없음 |
 | 400 | `invalid_mode` / `invalid_job_role` / `bad_request` | 면접 생성 요청 검증 실패 / 본문 형식 오류 |
+| 400 | `invalid_question_count` / `invalid_questions` | `questionCount`가 1~7 밖 / `questions`가 비었거나 7개 초과, 또는 300자 넘는 질문 |
+| 400 | `invalid_profile` | 프로필 필드가 너무 길거나 이메일 형식이 틀림 |
 | 409 | `resume_limit_reached` | 이력서는 사용자당 5개까지 |
 | 413 | `payload_too_large` | PDF는 5 MB까지 |
 | 422 | `no_text` / `too_many_pages` | 텍스트 없음(스캔본 등) / 20쪽 초과 |
@@ -31,12 +33,14 @@
 | 상태 | 메서드·경로 | 설명 |
 |---|---|---|
 | ✅ | `GET /health` | `{ "status": "ok" }` (프로세스 생존만 의미) |
-| ✅ | `GET /api/v1/me` | 내 사용자 정보. 첫 호출 시 자동 생성. `{ id, email?, displayName? }` |
-| ✅ | `POST /api/v1/interviews` | 본문 없음: 빈 세션 생성(연결 확인용). 본문 `{ resumeId, jobRole?, mode? }`: 이력서로 기본 질문 5개를 확보해 세션 생성 → `201 { id, status, resumeId, jobRole, mode }` |
+| ✅ | `GET /api/v1/me` | 내 사용자 정보. 첫 호출 시 자동 생성. `{ id, email?, displayName?, jobRole?, careerLevel?, jobStatus? }` |
+| ✅ | `PATCH /api/v1/me` | 프로필 수정. 본문 `{ displayName?, email?, jobRole?, careerLevel?, jobStatus? }`. 보낸 필드만 바뀌고 빈 문자열은 값을 지움(앞뒤 공백은 제거). 길이: 이름 100, 이메일 320, 직무 100, 경력·구직 상태 50자 → `200`(바뀐 사용자 정보). 다시 로그인해도 수정한 값은 유지됨 |
+| ✅ | `POST /api/v1/interviews` | 본문 없음: 빈 세션 생성(연결 확인용). 본문은 아래 "면접 만들기" 참고 → `201 { id, status, resumeId, jobRole, mode, followUp }` |
 | ✅ | `GET /api/v1/interviews/{id}` | 내 세션 조회 |
-| ✅ | `POST /api/v1/resumes` | multipart 필드 `file`(PDF). 텍스트를 추출해 저장 → `201 { id, fileName, textLength, createdAt }` |
+| ✅ | `POST /api/v1/resumes` | multipart 필드 `file`(PDF)과 선택 필드 `jobRole`(이 이력서로 지원하는 직무, 100자까지). 텍스트를 추출해 저장 → `201 { id, fileName, textLength, createdAt, jobRole }` |
 | ✅ | `GET /api/v1/resumes` | 내 이력서 목록(최신순) |
-| ✅ | `GET /api/v1/resumes/{id}` | `{ id, fileName, textLength, createdAt, text }` |
+| ✅ | `GET /api/v1/resumes/{id}` | `{ id, fileName, textLength, createdAt, text, jobRole }` |
+| ✅ | `PATCH /api/v1/resumes/{id}` | 본문 `{ jobRole }`. 빈 값이나 `null`은 직무를 지움 → `200`(이력서 요약). 100자 초과는 `400 invalid_job_role` |
 | ✅ | `DELETE /api/v1/resumes/{id}` | `204`. 추출된 텍스트가 함께 삭제됨 |
 | ✅ | `POST /api/v1/interviews/{id}/report` | 끝난 면접의 리포트 생성. 새로 만들면 `201`, 이미 있으면 `200`으로 같은 리포트. `?partial=true`는 AI 내용 평가 없이 말하기·태도 점수만으로 생성 |
 | ✅ | `GET /api/v1/interviews/{id}/report` | 만들어 둔 리포트 조회(없으면 `404 report_not_found`) |
@@ -45,7 +49,19 @@
 | ✅ | `GET /api/v1/phone-schedules` | 내 예약을 시각 순으로. `?status=scheduled`처럼 거를 수 있음. 앱은 기기를 바꾸거나 재설치했을 때 이 목록으로 알람을 다시 등록 |
 | ✅ | `DELETE /api/v1/phone-schedules/{id}` | `204`. 앱은 로컬 알람도 함께 취소 |
 
-### 전화 면접 흐름
+### 면접 만들기
+`POST /api/v1/interviews` 본문(모두 선택):
+
+| 필드 | 기본값 | 설명 |
+|---|---|---|
+| `resumeId` | — | 이 이력서로 기본 질문을 만듦. `questions`가 없으면 필수 |
+| `jobRole` | 이력서의 `jobRole` | 비우면 이력서에 저장한 직무를 씀 |
+| `mode` | `MOCK` | `MOCK` 또는 `PHONE` |
+| `scheduleId` | — | 전화 면접 예약으로 시작할 때 |
+| `questionCount` | `5` | 기본 질문 수 1~7(앱은 3/5/7). 같은 이력서·직무는 7개를 한 번에 만들어 두고 앞에서부터 잘라 씀 |
+| `followUp` | `true` | `false`면 답변 뒤 꼬리질문 없이 다음 기본 질문으로 넘어감(LLM 호출도 없음) |
+| `questions` | — | 직접 정한 질문 1~7개(각 300자까지). 있으면 질문 생성을 건너뛰고 이 순서대로 묻는다. 리포트의 "이 질문 다시 연습하기"에 씀. 이때 `resumeId`는 없어도 됨 |
+
 서버는 푸시를 보내지 않습니다. 알람과 통화 화면은 앱(AlarmManager + Foreground Service)이 예약 시각에 직접 띄웁니다. 시각이 되면 앱이 `POST /interviews`를 `{ resumeId, jobRole, mode: "PHONE", scheduleId }`로 호출하고, 서버는 예약을 `started`로 바꾸며 `sessionId`를 연결합니다. 같은 예약으로 두 번 시작하면 `409 schedule_not_available`입니다. 이후는 모의 면접과 같은 WebSocket 흐름입니다.
 
 ### 이력서 업로드 규칙
@@ -103,7 +119,12 @@
   "id": "…", "sessionId": "…",
   "verdict": "PASS", "verdictLabel": "찹쌀떡", "overallScore": 77,
   "summary": "총평", "strengths": ["…"], "improvements": ["…"],
+  "nextGoal": "다음 면접에서는 결과를 수치로 말해 보기",
   "contentEvaluated": true,
+  "questions": [
+    { "questionId": "…", "number": 1, "depth": 0, "question": "자기소개를 해 주세요.", "answer": "STT 전사", "durationMs": 42000,
+      "rating": "GOOD", "ratingLabel": "좋아요", "strength": "맡은 역할이 분명해요.", "improvement": "성과를 수치로 덧붙여 보세요." }
+  ],
   "metrics": { "speech_rate_spm": { "value": 312.4, "unit": "spm" } },
   "createdAt": "…"
 }
@@ -112,6 +133,8 @@
 - `verdict`: `PASS`(찹쌀떡) 또는 `FAIL`(미역국). 종합 점수 60점 이상이면 `PASS`.
 - 종합 점수 = 내용 60% + 말하기 25% + 태도 15%. 기기 지표가 없거나 내용 평가가 없으면 있는 항목의 비율로 다시 계산합니다.
 - `contentEvaluated: false`는 `partial=true`로 만든 리포트라는 뜻입니다.
+- `nextGoal`: 다음 면접에서 해 볼 한 가지 목표. 내용 평가가 없으면 `null`.
+- `questions`: 답한 질문을 순서대로(꼬리질문 포함, `depth` 1~2). `rating`은 `GOOD`(좋아요) / `FAIR`(괜찮아요) / `NEEDS_WORK`(보완해봐요). 질문별 평가는 LLM이 준 것만 있고, 없거나 `partial=true`면 `rating`·`ratingLabel`·`strength`·`improvement`가 `null`입니다.
 
 | 지표 | 단위 | 설명 |
 |---|---|---|

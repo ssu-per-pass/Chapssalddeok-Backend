@@ -98,7 +98,7 @@ class ExposedInterviewQuestionStore(private val database: Database) : InterviewQ
                 .selectAll().where { Questions.sessionId eq sessionId }
                 .orderBy(Questions.seq, SortOrder.ASC)
                 .map {
-                    StoredAnswer(it[Questions.id], it[Questions.depth], it[Questions.text], it[Answers.transcript], it[Answers.durationMs])
+                    StoredAnswer(it[Questions.id], it[Questions.seq], it[Questions.depth], it[Questions.text], it[Answers.transcript], it[Answers.durationMs])
                 }
         }
     }

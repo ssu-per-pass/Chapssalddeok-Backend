@@ -40,8 +40,8 @@ import org.koin.ktor.ext.get
 import org.koin.ktor.plugin.Koin
 import org.koin.logger.slf4jLogger
 
-fun Application.module() {
-    val env = AppEnv.load()
+/** [env]는 기본으로 환경 변수와 `.env`를 읽는다. 테스트는 빈 맵을 넘겨 로컬 설정과 무관하게 띄운다. */
+fun Application.module(env: Map<String, String> = AppEnv.load()) {
     val databaseConfig = DatabaseConfig.fromEnvironment(env)
     val database = databaseConfig?.let(::DatabaseResources)
     if (database != null) {

@@ -27,14 +27,15 @@ object InterviewSessions : Table("$APP_SCHEMA.interview_sessions") {
     val jobRole = varchar("job_role", 100).nullable()
     val mode = varchar("mode", 16)
     val status = varchar("status", 32)
+    val followUp = bool("follow_up").default(true)
     val createdAt = timestamp("created_at").defaultExpression(CurrentTimestamp)
     override val primaryKey = PrimaryKey(id)
 }
 
 class ExposedInterviewSessionStore(private val database: Database) : InterviewSessionStore {
-    override suspend fun create(userId: String, resumeId: String?, jobRole: String?, mode: String): InterviewSession =
+    override suspend fun create(userId: String, resumeId: String?, jobRole: String?, mode: String, followUp: Boolean): InterviewSession =
         withContext(Dispatchers.IO) {
-            val session = InterviewSession(UUID.randomUUID().toString(), InterviewStatus.CREATED, resumeId, jobRole, mode)
+            val session = InterviewSession(UUID.randomUUID().toString(), InterviewStatus.CREATED, resumeId, jobRole, mode, followUp)
             transaction(database) {
                 InterviewSessions.insert {
                     it[id] = session.id
@@ -43,6 +44,7 @@ class ExposedInterviewSessionStore(private val database: Database) : InterviewSe
                     it[InterviewSessions.jobRole] = jobRole
                     it[InterviewSessions.mode] = mode
                     it[status] = session.status
+                    it[InterviewSessions.followUp] = followUp
                 }
             }
             session
@@ -74,6 +76,6 @@ class ExposedInterviewSessionStore(private val database: Database) : InterviewSe
 
     private fun ResultRow.toSession() = InterviewSession(
         this[InterviewSessions.id], this[InterviewSessions.status], this[InterviewSessions.resumeId],
-        this[InterviewSessions.jobRole], this[InterviewSessions.mode],
+        this[InterviewSessions.jobRole], this[InterviewSessions.mode], this[InterviewSessions.followUp],
     )
 }

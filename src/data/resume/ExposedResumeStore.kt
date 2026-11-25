@@ -16,6 +16,7 @@ import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.jdbc.update
 import org.jetbrains.exposed.v1.javatime.CurrentTimestamp
 import org.jetbrains.exposed.v1.javatime.timestamp
 import java.util.UUID
@@ -25,12 +26,13 @@ object Resumes : Table("$APP_SCHEMA.resumes") {
     val userId = varchar("user_id", 36)
     val fileName = varchar("file_name", 255)
     val extractedText = text("extracted_text")
+    val jobRole = varchar("job_role", 100).nullable()
     val createdAt = timestamp("created_at").defaultExpression(CurrentTimestamp)
     override val primaryKey = PrimaryKey(id)
 }
 
 class ExposedResumeStore(private val database: Database) : ResumeStore {
-    override suspend fun create(userId: String, fileName: String, text: String, maxPerUser: Int): ResumeSummary? =
+    override suspend fun create(userId: String, fileName: String, text: String, maxPerUser: Int, jobRole: String?): ResumeSummary? =
         withContext(Dispatchers.IO) {
             transaction(database) {
                 val count = Resumes.selectAll().where { Resumes.userId eq userId }.count()
@@ -41,6 +43,7 @@ class ExposedResumeStore(private val database: Database) : ResumeStore {
                     it[Resumes.userId] = userId
                     it[Resumes.fileName] = fileName
                     it[extractedText] = text
+                    it[Resumes.jobRole] = jobRole
                 }
                 Resumes.selectAll().where { Resumes.id eq id }.single().toSummary()
             }
@@ -67,12 +70,21 @@ class ExposedResumeStore(private val database: Database) : ResumeStore {
         }
     }
 
+    override suspend fun updateJobRole(userId: String, id: String, jobRole: String?): ResumeSummary? = withContext(Dispatchers.IO) {
+        transaction(database) {
+            val updated = Resumes.update({ (Resumes.id eq id) and (Resumes.userId eq userId) }) { it[Resumes.jobRole] = jobRole }
+            if (updated == 0) return@transaction null
+            Resumes.selectAll().where { Resumes.id eq id }.single().toSummary()
+        }
+    }
+
     private fun ResultRow.toSummary() = ResumeSummary(
         this[Resumes.id], this[Resumes.fileName], this[Resumes.extractedText].length, this[Resumes.createdAt].toString(),
+        this[Resumes.jobRole],
     )
 
     private fun ResultRow.toDetail() = ResumeDetail(
         this[Resumes.id], this[Resumes.fileName], this[Resumes.extractedText].length,
-        this[Resumes.createdAt].toString(), this[Resumes.extractedText],
+        this[Resumes.createdAt].toString(), this[Resumes.extractedText], this[Resumes.jobRole],
     )
 }

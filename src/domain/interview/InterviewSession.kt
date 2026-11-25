@@ -21,10 +21,18 @@ data class InterviewSession(
     val resumeId: String? = null,
     val jobRole: String? = null,
     val mode: String = InterviewMode.MOCK,
+    /** false면 답변 뒤 꼬리질문 없이 다음 기본 질문으로 넘어간다. */
+    val followUp: Boolean = true,
 )
 
 interface InterviewSessionStore {
-    suspend fun create(userId: String, resumeId: String? = null, jobRole: String? = null, mode: String = InterviewMode.MOCK): InterviewSession
+    suspend fun create(
+        userId: String,
+        resumeId: String? = null,
+        jobRole: String? = null,
+        mode: String = InterviewMode.MOCK,
+        followUp: Boolean = true,
+    ): InterviewSession
 
     /** 다른 사용자의 세션은 존재하지 않는 것으로 취급한다. */
     suspend fun find(userId: String, id: String): InterviewSession?

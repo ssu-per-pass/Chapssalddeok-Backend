@@ -12,6 +12,7 @@ import moe.misakachan.chapssalddeok.domain.report.ClientMetricsStore
 import moe.misakachan.chapssalddeok.domain.report.HistoryItem
 import moe.misakachan.chapssalddeok.domain.report.NewReport
 import moe.misakachan.chapssalddeok.domain.report.NonVerbalMetrics
+import moe.misakachan.chapssalddeok.domain.report.QuestionFeedback
 import moe.misakachan.chapssalddeok.domain.report.Report
 import moe.misakachan.chapssalddeok.domain.report.ReportMetric
 import moe.misakachan.chapssalddeok.domain.report.ReportStore
@@ -38,6 +39,8 @@ object Reports : Table("$APP_SCHEMA.reports") {
     val overallScore = integer("overall_score").nullable()
     val strengths = text("strengths").nullable()
     val improvements = text("improvements").nullable()
+    val nextGoal = text("next_goal").nullable()
+    val questionFeedback = text("question_feedback").nullable()
     val createdAt = timestamp("created_at").defaultExpression(CurrentTimestamp)
     override val primaryKey = PrimaryKey(id)
 }
@@ -66,6 +69,11 @@ private fun encode(values: List<String>) = listJson.encodeToString(stringList, v
 private fun decode(text: String?): List<String> =
     if (text.isNullOrBlank()) emptyList() else runCatching { listJson.decodeFromString(stringList, text) }.getOrDefault(emptyList())
 
+private val feedbackList = ListSerializer(QuestionFeedback.serializer())
+
+private fun decodeFeedback(text: String?): List<QuestionFeedback> =
+    if (text.isNullOrBlank()) emptyList() else runCatching { listJson.decodeFromString(feedbackList, text) }.getOrDefault(emptyList())
+
 class ExposedReportStore(private val database: Database) : ReportStore {
     override suspend fun find(sessionId: String): Report? = withContext(Dispatchers.IO) {
         transaction(database) { findIn(sessionId) }
@@ -83,6 +91,8 @@ class ExposedReportStore(private val database: Database) : ReportStore {
                 it[overallScore] = report.overallScore
                 it[strengths] = encode(report.strengths)
                 it[improvements] = encode(report.improvements)
+                it[nextGoal] = report.nextGoal
+                it[questionFeedback] = listJson.encodeToString(feedbackList, report.questionFeedback)
             }
             for ((name, metric) in report.metrics) {
                 ReportMetrics.insert {
@@ -141,6 +151,8 @@ class ExposedReportStore(private val database: Database) : ReportStore {
         improvements = decode(this[Reports.improvements]),
         metrics = metrics,
         createdAt = this[Reports.createdAt].toString(),
+        nextGoal = this[Reports.nextGoal],
+        questionFeedback = decodeFeedback(this[Reports.questionFeedback]),
     )
 }
 

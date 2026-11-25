@@ -67,6 +67,10 @@ class ReportService(
                 strengths = evaluation?.strengths.orEmpty(),
                 improvements = evaluation?.improvements.orEmpty(),
                 metrics = metrics,
+                nextGoal = evaluation?.nextGoal,
+                questionFeedback = evaluation?.answers.orEmpty().map {
+                    QuestionFeedback(answers[it.index].questionId, it.rating, it.strength, it.improvement)
+                },
             ),
         )
     }

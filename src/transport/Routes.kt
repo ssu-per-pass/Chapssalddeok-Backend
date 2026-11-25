@@ -83,7 +83,7 @@ internal suspend fun ApplicationCall.currentUser(users: UserStore): User {
 
 private fun Route.apiRoutes(services: ApiServices) {
     route("/api/v1") {
-        get("/me") { call.respond(call.currentUser(services.users)) }
+        route("/me") { profileRoutes(services) }
         resumeRoutes(services)
         route("/phone-schedules") { phoneScheduleRoutes(services) }
         route("/interviews") {

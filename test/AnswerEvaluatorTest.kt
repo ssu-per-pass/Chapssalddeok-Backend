@@ -1,5 +1,7 @@
 package moe.misakachan.chapssalddeok
 
+import moe.misakachan.chapssalddeok.domain.report.QuestionRating
+
 import kotlinx.coroutines.runBlocking
 import moe.misakachan.chapssalddeok.domain.ai.AiRouter
 import moe.misakachan.chapssalddeok.domain.ai.AiTask
@@ -75,5 +77,32 @@ class AnswerEvaluatorTest {
         assertEquals(0, llm.calls.size)
         val down = AnswerEvaluator(AiRouter(mapOf(AiTask.EVALUATION to emptyList()), null, RecordingQuota()))
         assertFailsWith<AiUnavailableException> { down.evaluate(null, pairs) }
+    }
+
+    @Test
+    fun `parses per-answer feedback and the next goal leniently`() {
+        val reply = """
+            {"scores": {"communication": 70, "problem_solving": 70, "self_development": 70, "interpersonal": 70, "work_ethic": 70},
+             "summary": "좋습니다.", "nextGoal": "  결과를 수치로 말하기 ",
+             "questions": [
+               {"n": 2, "rating": "needs-work", "strength": "", "improvement": "근거를 더 말해 보세요."},
+               {"n": 1, "rating": "GOOD", "strength": "구체적이에요.", "improvement": "x"},
+               {"n": 1, "rating": "fair"},
+               {"n": 9, "rating": "good"},
+               {"n": 3, "rating": "excellent", "strength": "s"}
+             ]}
+        """.trimIndent()
+        val result = assertNotNull(AnswerEvaluator.parse(reply, answerCount = 3))
+        assertEquals("결과를 수치로 말하기", result.nextGoal)
+        assertEquals(listOf(0, 1, 2), result.answers.map { it.index }, "sorted, duplicates and out-of-range numbers dropped")
+        assertEquals(QuestionRating.GOOD, result.answers[0].rating)
+        assertEquals("구체적이에요.", result.answers[0].strength)
+        assertEquals(QuestionRating.NEEDS_WORK, result.answers[1].rating)
+        assertEquals(null, result.answers[1].strength)
+        assertEquals(null, result.answers[2].rating, "unknown ratings are dropped")
+
+        val old = assertNotNull(AnswerEvaluator.parse(good))
+        assertEquals(null, old.nextGoal)
+        assertTrue(old.answers.isEmpty(), "replies without per-answer feedback still parse")
     }
 }
