@@ -1,0 +1,6 @@
+*.bat text eol=crlf
+# 리눅스 서버에서 쓰는 파일은 윈도우에서 체크아웃해도 LF로 둔다(CRLF면 스크립트와 설정이 깨진다).
+*.sh text eol=lf
+ops/nginx/* text eol=lf
+ops/systemd/* text eol=lf
+ops/db/*.sql text eol=lf

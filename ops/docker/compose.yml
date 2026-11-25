@@ -1,0 +1,38 @@
+# 서버의 /srv/stacks/chapssalddeok/compose.yml 로 복사해 쓴다. 켜고 끄기는 /srv/stacks/switch.sh chapssalddeok.
+# 비밀 값은 같은 폴더의 .env(chmod 600)에 둔다: DB_USER, DB_PASSWORD, DB_NAME 와 앱 설정
+# (DATABASE_URL=jdbc:postgresql://db:5432/<DB_NAME>, DATABASE_USER, DATABASE_PASSWORD, FIREBASE_PROJECT_ID, GROQ_API_KEY, EXAONE_API_KEY, APP_HOST=0.0.0.0, APP_PORT=8300).
+# docker compose down -v 는 쓰지 않는다(볼륨이 지워진다).
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 160m
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    command: >
+      postgres -c shared_buffers=48MB -c effective_cache_size=128MB
+               -c work_mem=2MB -c maintenance_work_mem=32MB -c max_connections=20
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      retries: 20
+
+  api:
+    image: chapssalddeok-api:latest
+    restart: unless-stopped
+    mem_limit: 360m
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8300:8300"
+
+volumes:
+  dbdata:

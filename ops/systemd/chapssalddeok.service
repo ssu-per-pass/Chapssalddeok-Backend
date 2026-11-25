@@ -1,0 +1,25 @@
+# /etc/systemd/system/chapssalddeok.service
+# 설정과 비밀 값은 /etc/chapssalddeok/chapssalddeok.env 에서 읽는다(docs/ops.md).
+# VM은 1GB이고 PostgreSQL·다른 서비스와 나눠 쓰므로 메모리를 JVM 옵션과 cgroup 양쪽에서 제한한다.
+[Unit]
+Description=Chapssalddeok backend
+After=network.target postgresql.service
+
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/chapssalddeok
+EnvironmentFile=/etc/chapssalddeok/chapssalddeok.env
+ExecStart=/usr/bin/java -Xms64m -Xmx256m -XX:+UseSerialGC -Xss512k -XX:MaxMetaspaceSize=96m -jar /opt/chapssalddeok/app.jar
+Restart=on-failure
+RestartSec=5
+# 힙 256MB + 메타스페이스·스택·네이티브를 합쳐도 이 안에 들어와야 한다. 넘으면 이 서비스만 재시작된다.
+MemoryMax=400M
+Nice=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

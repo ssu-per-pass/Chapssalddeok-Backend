@@ -1,14 +1,8 @@
 ktor:
   deployment:
-    port: 8080
+    # 같은 VM의 다른 서비스와 겹치지 않게 환경 변수로 바꾼다. 서버에서는 APP_HOST=127.0.0.1로 두고 nginx 뒤에 둔다.
+    host: "$APP_HOST:0.0.0.0"
+    port: "$APP_PORT:8080"
   application:
     modules:
-      - moe.misakachan.HttpKt.configureHttp
-      - moe.misakachan.SerializationKt.configureSerialization
-      - moe.misakachan.SecurityKt.configureSecurity
-      - moe.misakachan.ResourcesKt.configureResources
-      - moe.misakachan.RequestValidationKt.configureRequestValidation
-      - moe.misakachan.KoinKt.configureKoin
-      - moe.misakachan.PostgresKt.configurePostgres
-      - moe.misakachan.WebsocketsKt.configureWebsockets
-      - moe.misakachan.RoutingKt.configureRouting
+      - moe.misakachan.chapssalddeok.ApplicationKt.module
