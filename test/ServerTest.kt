@@ -128,7 +128,7 @@ class ServerTest {
     @Test
     fun `application starts and exposes health`() = testApplication {
         // 로컬 .env(원격 DB 터널 등)에 따라 결과가 바뀌지 않도록 빈 설정으로 띄운다.
-        application { module(emptyMap()) }
+        application { configure(emptyMap()) }
         assertEquals(HttpStatusCode.OK, client.get("/health").status)
     }
 

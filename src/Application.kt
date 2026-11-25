@@ -40,8 +40,14 @@ import org.koin.ktor.ext.get
 import org.koin.ktor.plugin.Koin
 import org.koin.logger.slf4jLogger
 
-/** [env]는 기본으로 환경 변수와 `.env`를 읽는다. 테스트는 빈 맵을 넘겨 로컬 설정과 무관하게 띄운다. */
-fun Application.module(env: Map<String, String> = AppEnv.load()) {
+/**
+ * `application.yaml`이 부르는 진입점. 매개변수를 두면 Ktor DI가 그 값을 주입하려다 실패하므로
+ * 매개변수 없이 두고, 환경을 받는 [configure]로 넘긴다.
+ */
+fun Application.module() = configure(AppEnv.load())
+
+/** [env]는 운영에서는 환경 변수와 `.env`. 테스트는 빈 맵을 넘겨 로컬 설정과 무관하게 띄운다. */
+fun Application.configure(env: Map<String, String>) {
     val databaseConfig = DatabaseConfig.fromEnvironment(env)
     val database = databaseConfig?.let(::DatabaseResources)
     if (database != null) {
