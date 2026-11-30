@@ -87,7 +87,7 @@ internal suspend fun RoutingContext.createInterview(services: ApiServices) {
         val generator = services.generator
             ?: return call.respond(HttpStatusCode.ServiceUnavailable, ApiError("ai_unconfigured", "AI provider is not configured"))
         try {
-            generator.baseQuestions(checkNotNull(resume).id, resume.text, role, request.questionCount)
+            generator.baseQuestions(checkNotNull(resume).id, resume.text, role, request.questionCount, phone = mode == InterviewMode.PHONE)
         } catch (e: AiUnavailableException) {
             return call.respond(HttpStatusCode.ServiceUnavailable, ApiError("ai_unavailable", "AI providers are unavailable right now"))
         }

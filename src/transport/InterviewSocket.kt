@@ -17,6 +17,7 @@ import moe.misakachan.chapssalddeok.domain.ai.AiUnavailableException
 import moe.misakachan.chapssalddeok.domain.ai.Wav
 import moe.misakachan.chapssalddeok.domain.interview.InterviewFlow
 import moe.misakachan.chapssalddeok.domain.interview.InterviewQuestion
+import moe.misakachan.chapssalddeok.domain.interview.InterviewMode
 import moe.misakachan.chapssalddeok.domain.interview.InterviewSession
 import moe.misakachan.chapssalddeok.domain.interview.InterviewStatus
 import java.io.ByteArrayOutputStream
@@ -24,7 +25,8 @@ import java.io.ByteArrayOutputStream
 @Serializable
 sealed interface ServerEvent {
     @Serializable @SerialName("question")
-    data class Question(val questionId: String, val seq: Int, val depth: Int, val number: Int, val total: Int, val text: String) : ServerEvent
+    /** [lead]는 질문 앞에 면접관이 덧붙이는 짧은 반응(예: 모른다고 답했을 때). 없으면 생략된다. */
+    data class Question(val questionId: String, val seq: Int, val depth: Int, val number: Int, val total: Int, val text: String, val lead: String? = null) : ServerEvent
 
     @Serializable @SerialName("filler")
     data class Filler(val text: String) : ServerEvent
@@ -78,13 +80,14 @@ private suspend fun DefaultWebSocketServerSession.send(event: ServerEvent) {
     outgoing.send(Frame.Text(socketJson.encodeToString(ServerEvent.serializer(), event)))
 }
 
-private fun questionEvent(question: InterviewQuestion, all: List<InterviewQuestion>) = ServerEvent.Question(
+private fun questionEvent(question: InterviewQuestion, all: List<InterviewQuestion>, lead: String? = null) = ServerEvent.Question(
     questionId = question.id,
     seq = question.seq,
     depth = question.depth,
     number = (question.seq - question.depth) / 10,
     total = all.count { it.depth == 0 },
     text = question.text,
+    lead = lead,
 )
 
 internal fun Route.interviewSocket(services: ApiServices) {
@@ -208,28 +211,28 @@ private suspend fun DefaultWebSocketServerSession.runInterview(services: ApiServ
                         }
                         val decision = async {
                             try {
-                                flow.followUp(question, transcript, session.jobRole, all.count { it.depth > 0 })
+                                flow.plan(question, transcript, session.jobRole, all.count { it.depth > 0 }, phone = session.mode == InterviewMode.PHONE)
                             } catch (e: AiUnavailableException) {
-                                DEGRADED
+                                null
                             }
                         }
                         if (withTimeoutOrNull(config.fillerDelayMs) { decision.await() } == null && !decision.isCompleted) {
                             send(ServerEvent.Filler(FILLERS.random()))
                         }
-                        val followUp = decision.await()
-                        if (followUp == DEGRADED && !degradedSent) {
+                        val plan = decision.await()
+                        if (plan == null && !degradedSent) {
                             degradedSent = true
                             send(ServerEvent.Degraded("follow_up_unavailable"))
                         }
-                        if (followUp != null && followUp != DEGRADED) {
-                            current = services.questions.addFollowUp(session.id, question, followUp)
+                        if (plan?.text != null) {
+                            current = services.questions.addFollowUp(session.id, question, plan.text)
                             all = services.questions.list(session.id)
                         } else {
                             current = flow.nextQuestion(all)
                         }
                         val next = current
                         if (next == null) return finish()
-                        send(questionEvent(next, all))
+                        send(questionEvent(next, all, plan?.lead))
                     }
                     is ClientEvent.Metrics -> {
                         // 이 세션의 질문에 대한 값만 저장한다.
@@ -246,6 +249,3 @@ private suspend fun DefaultWebSocketServerSession.runInterview(services: ApiServ
 }
 
 private const val STT_HINT = "음, 어, 그, 저기, 그러니까 같은 말도 들리는 대로 그대로 적어 주세요. 안녕하세요, 저는 개발자입니다."
-
-/** 꼬리질문 판단이 불가능했음을 나타내는 내부 표식(실제 질문 문장과 겹치지 않는다). */
-private const val DEGRADED = "\u0000degraded"

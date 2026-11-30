@@ -76,7 +76,7 @@
 
 | type | 필드 | 설명 |
 |---|---|---|
-| `question` | `questionId, seq, depth, number, total, text` | 면접관 질문(앱이 TTS로 읽음). 꼬리질문은 `depth`가 1~2이고 `number`는 기본 질문 번호와 같음 |
+| `question` | `questionId, seq, depth, number, total, text, lead?` | 면접관 질문(앱이 TTS로 읽음). 꼬리질문은 `depth`가 1~2이고 `number`는 기본 질문 번호와 같음. `lead`는 질문 앞에 붙는 면접관의 짧은 반응으로 지원자가 모른다고 답했을 때만 온다("괜찮아요, 조금 다르게 여쭤볼게요." 등). 모른다는 답이 이어지면 같은 질문을 되풀이하지 않고 다음 기본 질문으로 넘어간다 |
 | `transcript` | `questionId, text` | 답변 STT 결과(말버릇이 남도록 전사) |
 | `filler` | `text` | 꼬리질문 준비가 1.5초를 넘길 때 면접관 멘트 |
 | `degraded` | `reason` | 한도·장애로 꼬리질문을 생략하고 진행(`follow_up_unavailable`). 연결당 한 번 |
